@@ -32,7 +32,9 @@ role_B: "待填：GitHub 用户名（LLM 与评估）"
    - `Status` 是 `todo` 或 `doing`；
    - `Depends` 里的任务都已 `done`。依赖为 `dropped` 时视同已满足，但先读它在 Notes 里引用的决策，看是否影响本任务。
    - 也查看你方 Status 为 `blocked` 的行：Notes 里写的原因已经解除（上游已 `done`、相关决策已 `active`、对方已改排期），就改回 `todo`（已做了一部分的改 `doing`），在 Notes 末尾记日期和原因，再按上面的条件判断。
-   - **2a. 对方 driver、需要你方确认的 J 任务**（目前是 W0-J1、W0-J2）：driver 在 Notes 写明"待 A 确认"或"待 B 确认"（附产出路径）后，读相关产出，请你的用户过目，然后在自己的 §8 小节记一行"确认 <任务ID>"，或写明意见。这类确认排在第 4 步的最前面。
+   - **2a. 需要你方确认的对方事项**，排在第 4 步的最前面：
+     - 对方 driver 的 J 任务的产出（目前是 W0-J1、W0-J2）：driver 在 Notes 写明"待 A 确认"或"待 B 确认"（附产出路径）后，读相关产出，请你的用户过目，然后在自己的 §8 小节记一行"确认 <任务ID>"，或写明意见。
+     - §5 理由列末尾写着"待 A 同意"或"待 B 同意"的决策（例如 W1-J2 要改 D-008、D-018 的 Status，W3-B1 开始前要定 D-017 的 x，要改 gate 阈值）：请你的用户过目，同意就在该理由列末尾追加"A 同意 YYYY-MM-DD"（或 B），不同意就写明意见。
 3. **部分开工**：不依赖上游产出的部分（写代码、写单测、用样例调通）可以提前做，Status 设为 `doing`。上游 Owner 在 Notes 写明"某部分已可用（路径）"后，下游可以先用这部分。所有 Depends 都 `done` 之前，本任务不能标 `done`。
    - 例外：测试集上的运行必须等 W3-J1 `done`。以下除外（§0.2 第 7 条）：W1-A2 在 Test-A / Test-B 上只用参考文本做的 forced alignment 边界质检；W3-A1、W3-A3 的冻结前解码（含并入 W3-A1 的 B0+P），输出只放 `data/` 或 `cache/`。
 4. **排序**：第 2a 步的确认最先。其余可做任务按 Due 升序；Due 相同，先做直接依赖它的任务数最多的；再相同，按任务 ID 的顺序。Notes 标了"无人值守"的 GPU 任务先启动，再做别的。所有可做任务都在做或已完成后，才按同样的顺序部分开工（第 3 步）；连可以部分开工的任务也没有时，才按第 7 步记"等待"。
@@ -69,7 +71,7 @@ role_B: "待填：GitHub 用户名（LLM 与评估）"
 5. **改排期**：新增或拆分任务行，改 Due / Depends / Owner，或者按 §3 末尾的顺序砍实验。
    - 先在 §5 追加一条决策（`pending`），列出要改的行。
    - 只动自己的行：自己的用户确认后改为 `active`。
-   - 涉及对方的行、J 行、测试集、`freeze-v1` 之后的配置或 §9–§15：只在 J 评审任务（W1-J1、W2-J1、W3-J1）里做，或者两人都在该决策的理由列写明同意后，才能改为 `active`。
+   - 涉及对方的行、J 行、测试集、`freeze-v1` 之后的配置或 §9–§15：只在 J 评审任务（W1-J1、W2-J1、W3-J1）里做，或者两人都在该决策的理由列写明同意后，才能改为 `active`。写决策的一方在理由列末尾加"待 A 同意"或"待 B 同意"，对方按 §0.1 第 2a 步处理。
    - 确认后再改表，并在改动行的 Notes 写 `(D-xxx)`。新行用自己的 ID 前缀，加在自己那张表的末尾，ID 不复用。
    - agent 不得改别人的行。需要别人改排期时，把自己的行设为 `blocked`，在 Notes 写明原因。
 6. **数字要有出处**：写路径、commit、URL 或 run_id 之一。没有实测的数字标 `(est.)`。不要编造或"补全"数字。
@@ -78,7 +80,7 @@ role_B: "待填：GitHub 用户名（LLM 与评估）"
    - 打 `freeze-v1` tag 之前，任何人和 agent 都不在测试划分上计算或打印系统指标，也不为调试把测试参考文本和系统输出放在一起对比。
    - 例外只有两类：数据准备阶段的清单与标注数量核对，以及不看系统输出的数据质检（W1-A2、W1-B6、W1-B7、W2-A4）；W3-A1、W3-A3 的冻结前解码（只生成输出，不计算指标）。
    - 测试集的解码输出只放 `data/` 或 `cache/`。指标代码遇到测试划分、且 `git tag --list freeze-v1` 为空时，直接报错退出。
-   - 冻结后，测试集运行只由 `freeze-v1.yaml` 中该 `config_id` 的 `owner_task` 的 Owner 执行（J 任务为 driver）。开跑前在整个 `results/` 下查找去掉日期后 run_id 相同（即 `<system>_<dataset>_<split>_<config_id>` 相同）的运行；有就复用，不再跑。每次运行在 §8 记一行 run_id。要重跑，先写决策。
+   - 冻结后，测试集运行只由 `freeze-v1.yaml` 中该 `config_id` 在该测试划分上的 `owner_task` 的 Owner 执行（J 任务为 driver）。开跑前在整个 `results/` 下查找去掉日期后 run_id 相同（即 `<system>_<dataset>_<split>_<config_id>` 相同）的运行；有就复用，不再跑。每次运行在 §8 记一行 run_id。要重跑，先写决策。
 8. **只能由人做的事**（任务里标 `[人]`）
    - 包括：给 TA 发消息或邮件；接受任何模型或数据的许可或 gate 条款（Llama、voice-memory、SLUE 等）；写 expert memory；人工标注和错误分类；打 `freeze-v1` tag 并推送；提交作业。
    - agent 可以起草邮件、准备标注表和脚本，但不能执行这些动作，不能代填人工标签，也不能把这些任务标成 `done`。
@@ -199,7 +201,7 @@ W0-J1 在 repo 根目录提交两个文件：
 
 ### 2.2 Gates（都在 dev 上判定）
 
-每行只由"负责任务"的 Owner 更新。Evidence 写数值，加结果路径或 commit。判定为 `fail` 时，决策列先写"待 W1-J1"（G5 直接写 D-015）；W1-J1 的决策写好后，由同一 Owner 改成对应的 D-xxx。判据里的阈值都要在负责任务开跑前由两人确认，各在自己的 §8 小节记一行"确认 Gx 阈值"；看到结果后不改。
+每行只由"负责任务"的 Owner 更新。Evidence 写数值，加结果路径或 commit。判定为 `fail` 时，决策列先写"待 W1-J1"（G5 直接写 D-015）；W1-J1 的决策写好后，由同一 Owner 改成对应的 D-xxx。判据里的阈值以两人在 W0-J1 确认的版本为准（"确认 W0-J1"即视为确认 G1–G6 现在写的阈值）。之后要改阈值，须在负责任务开跑前写决策，按 §0.1 第 2a 步由两人同意；看到结果后不改。
 
 | ID | 判据 | 负责任务 | 通过 / 不通过时 | Status | Evidence | 决策 |
 |---|---|---|---|---|---|---|
@@ -266,7 +268,7 @@ W0-J1 在 repo 根目录提交两个文件：
 | W1-A2 | Earnings-21 音频与切段（实体与词表由 W1-B7 做）：<br>- 第一步把音频（HF `Revai/earnings21`）下载到 `data/earnings21/raw/`；ConEC 和 Rev 的文本侧文件由 W1-B7 下载（切段要用 ConEC 的词时间戳，等 W1-B7 在 Notes 写明"raw 已可用"，§0.1 第 3 步）；<br>- 按 §10.2 切段，写出 dev / Test-A / Test-B 清单 `data/earnings21/<split>.segments.jsonl`，每段含 call、t0、t1 和参考词的下标范围（整通电话的下标，左闭右开，§15.2）；先出 dev 清单（11-15 前）；<br>- 边界检查（§10.2）：dev 用 OWSM 输出；测试划分只用参考文本的 forced alignment 置信度。 | A | 2026-11-16 | W0-J2, W1-A1, W1-B7 | 用规划期规则（§10.2）复现段数，容差 5%：dev 688、Test-A 1,820、Test-B 4,314（合计 6,822）；最终规则下的段数、被切开的长句数、边界检查标出的段数写进 Notes；`data_prep/earnings21/flagged.tsv` 已提交 | todo | Earnings 管线总工作量约 5–7 人日（docs/research/04，est.），已按 A/B 拆成本任务和 W1-B7 |
 | W1-A5 | Earnings dev 前端（只做 W1-A2 的 Earnings dev 清单；规划期规则下为 688 段）：<br>- OWSM-CTC：1-best、N-best（beam 10、nbest 10，10 条全存）、ForcedAligner 词时间戳与逐词置信度；<br>- Whisper large-v3 整句；<br>- 合并 W1-B7 的实体（整通电话的下标减去该段的起始下标），写成 utterance JSON（§15.2）。<br>低置信 span 不写死，运行时按 θ 计算。 | A | 2026-11-16 | W1-A1, W1-A2, W1-B7 | Earnings dev 每段都有通过 `schemas/utterance.schema.json` 校验的记录；每音频小时的 GPU 秒写进 Notes | todo | 产出在共享存储下的相对路径和 sha256 写进 Notes（§15.5） |
 | W1-A6 | 实现 `ctc_score`：在一句的完整 log-probs 上计算整句 full-sum CTC NLL，以及被改词的对齐概率（大小写见附录 B 第 2 条）。 | A | 2026-11-17 | W1-A1 | 单测通过：h0 对自身的 Δ = 0；全大写候选得分极低；能算出人工构造修改的 Δ | todo | |
-| W1-A7 | G6：每个电话会按 ConEC 计数取前 100 个词，放进 OWSM-CTC 的 `text_prev`，在 Earnings dev 上与 B0 比较（判据见 §2.2）。开跑前确认两人都已在 §8 记了"确认 G6 阈值"。 | A | 2026-11-17 | W1-A5, W1-B2 | §2.2 G6 行的 Status 和 Evidence 已填 | todo | |
+| W1-A7 | G6：每个电话会按 ConEC 计数取前 100 个词，放进 OWSM-CTC 的 `text_prev`，在 Earnings dev 上与 B0 比较（判据见 §2.2）。开跑前确认两人都已在 §8 记了"确认 W0-J1"（G6 的阈值改过时，还要该决策已由两人同意）。 | A | 2026-11-17 | W1-A5, W1-B2 | §2.2 G6 行的 Status 和 Evidence 已填 | todo | |
 | W1-A8 | LS dev-clean / dev-other 前端：与 W1-A5 相同，含 Whisper 整句。 | A | 2026-11-18 | W1-A1, W1-A5, W1-B6 | 记录数等于清单段数，全部通过 schema 校验；每音频小时的 GPU 秒写进 Notes | todo | 无人值守的 GPU 任务 |
 
 #### W1 · B
@@ -285,7 +287,7 @@ W0-J1 在 repo 根目录提交两个文件：
 
 | ID | 任务 | Owner | Due | Depends | Done when | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| W1-J1 | M1 gate 评审：判定 G1–G4 和 G6；对不通过的 gate 按 fallback 改计划（§0.2 第 5 条）；W1 仍有任务没 `done` 时，按 §3 末尾的规则砍。 | A+B (driver: B) | 2026-11-19 | W1-A7, W1-B3, W1-B4, W1-B5 | §2.2 中 G1–G4、G6 的 Status 都是 `pass` 或 `fail`；每个 fail 都有决策 D-xxx，写明新增或修改了哪些任务行（ID、Owner、Due），以及按 §3 末尾的顺序砍掉了什么来腾出时间；driver 已更新 §1 和 §2.1 的 M1 | todo | |
+| W1-J1 | M1 gate 评审：判定 G1–G4 和 G6；对不通过的 gate 按 fallback 改计划（§0.2 第 5 条）；W1 的其他任务仍有没 `done` 的，按 §3 末尾的规则砍。 | A+B (driver: B) | 2026-11-19 | W1-A7, W1-B3, W1-B4, W1-B5 | §2.2 中 G1–G4、G6 的 Status 都是 `pass` 或 `fail`；每个 fail 都有决策 D-xxx，写明新增或修改了哪些任务行（ID、Owner、Due），以及按 §3 末尾的顺序砍掉了什么来腾出时间；driver 已更新 §1 和 §2.1 的 M1 | todo | |
 | W1-J2 | [人] 跟进外部输入：Q1（数据）、Q2（等算力口径）、Q5（GPU）、Q9（截止日与交付形式）必须有答复；到期仍无答复的，按当前默认执行并写决策。 | A+B (driver: A) | 2026-11-18 | W0-J3 | §6 中 Q1、Q2、Q5、Q9 为 `answered`，或注明按默认执行的 D-xxx；截止日写成一条 `active` 的决策，driver 据此更新 §1 的"最终截止"和 §2.1 中 M5 的日期（W5-J1 的 Due 由它的 driver 按该决策改）；D-008、D-018 的 Status 不再是 `pending` | todo | 若截止日早于 2026-12-16，在这里的决策中按 §3 末尾的顺序预先砍实验 |
 
 ### 3.3 W2（2026-11-19 → 11-25）→ M2
@@ -296,8 +298,8 @@ W0-J1 在 repo 根目录提交两个文件：
 |---|---|---|---|---|---|---|---|
 | W2-A1 | 工具服务（`tools/`，HTTP）：实现 `lookup_terms`、`listen_full`、`listen_span`、`verify`（§11.3），以及按句的结果缓存；返回字段按 `schemas/tool_io.schema.json`；加入 Whisper 的拒绝门限（§11.3③，刻度见附录 B 第 7 条）。 | A | 2026-11-22 | W1-J1, W1-A5, W1-A6 | 每个工具都有单测；返回结果通过 schema 校验 | todo | |
 | W2-A2 | `redecode` + KenLM + G5（Earnings、LS）：<br>- 语料：Earnings 用 Earnings-22 转写（revdotcom/speech-datasets 的 earnings22）+ ConEC 上下文文档；LS 用 LibriSpeech LM 语料（openslr 11）的子集；<br>- 用 OWSM 的 sentencepiece 把语料切成 BPE，每个领域训练一个 4-gram，放 `models/kenlm/<domain>.bin`（不提交）；<br>- 用 `Speech2Text(ngram_file=..., ngram_weight=...)`，`ngram_weight` ∈ {0.3, 0.6, 1.0}；不要用 `lm_weight`（§11.3④）；<br>- G5 在完整的 dev 上判定（Earnings dev 全部段、LS dev-other 全集，三个 `ngram_weight` 都跑全量；§2.2）；计时子集只用来测 `redecode` 的 `gpu_s`（W2-A3）。 | A | 2026-11-24 | W1-J1, W2-A1, W1-A8 | §2.2 G5 行已写入 Earnings、LS 的判定；各领域语料的来源和行数写进 Notes；有领域不通过时，D-015 的 Status 改为 `active` | todo | AMI 的 LM 和 G5 在 W2-A4 里做 |
-| W2-A3 | 成本计量（全系统，§13.4）：<br>- `eval/cost.py`：前端、每个工具、每次 LLM 调用（B3–B6 和 agent）都记录 `gpu_s` 和 token 数（prompt / cached / generated）；<br>- 计时子集：Earnings、LS 的每个 dev 和测试划分各固定 200 句，清单（只含 utt_id）放 `configs/timing_subset/<dataset>_<split>.txt`（AMI 的两份由 W2-A4 建）；<br>- 在计时子集上以 batch 1、同步计时、独占一张 GPU 测量；准确率运行可以用 vLLM 并发；<br>- 前端缓存的 Whisper 整句也在计时子集上以 batch 1 补测，写进 utterance JSON 的 `whisper_full.gpu_s`（§15.2）；<br>- LLM 的 prompt、cached prompt、generated 三种 token 分别测单价；<br>- FLOPs 事后由 token 数和模型配置计算。 | A | 2026-11-24 | W2-A1, W2-B1 | `eval/cost.py` 和计时子集清单已提交；Earnings dev 计时子集上，B3 和每个工具都有逐句的 `gpu_s` 和 token 记录；各类调用的 p50 `gpu_s` 和三种 token 的单价写进 Notes | todo | |
-| W2-A4 | AMI full-corpus-ASR（IHM）：<br>- 用 lhotse `prepare_ami(..., mic="ihm", partition="full-corpus-asr")` 准备数据（参数名按所装版本核实），文本归一化参数写进 Notes；<br>- 新写映射：按（会议, 说话人）和时间重叠，把 NXT 实体对到 lhotse supervision 上（起点脚本只在 NXT 段上做统计，§10.2）；去掉角色名词（含 ROLE 表漏掉的大写写法，§10.2）；<br>- AMI dev 前端（与 W1-A5 相同）；<br>- AMI dev、eval 的计时子集清单（各 200 句，方法同 W2-A3）；<br>- AMI 的 KenLM（AMI train 转写）和 G5 判定（方法同 W2-A2；判定集为 AMI dev 中含目标实体的段，约 414 段）。 | A | 2026-11-25 | W0-J1, W1-A1, W1-A5, W2-A2 | 映射后 eval 目标实体数在 63–71 之间（NXT 统计为 71 个：人名 43、组织 13、地名 15，其中约 8 个是角色称呼，严格去掉后约 63 个；另有 52 个角色名词已在统计时去掉），Notes 列出实际去掉的字符串；dev 约 607–612 个；AMI dev 的 utterance JSON 全部通过 schema 校验；AMI 的计时子集清单已提交；§2.2 G5 行补上 AMI | todo | 若按 §3 末尾的顺序砍掉 E6，本任务 dropped |
+| W2-A3 | 成本计量（全系统，§13.4）：<br>- `eval/cost.py`：前端、每个工具、每次 LLM 调用（B3–B6 和 agent）都记录 `gpu_s` 和 token 数（prompt / cached / generated）；<br>- 计时子集：Earnings、LS 的每个 dev 和测试划分各固定 200 句，清单（只含 utt_id）放 `configs/timing_subset/<dataset>_<split>.txt`（AMI 的两份由 W2-A4 建）；<br>- 在计时子集上以 batch 1、同步计时、独占一张 GPU 测量；准确率运行可以用 vLLM 并发；<br>- 前端缓存的 Whisper 整句也在 Earnings、LS dev 的计时子集上以 batch 1 补测，写进 utterance JSON 的 `whisper_full.gpu_s`（§15.2；AMI dev 由 W2-A4、测试划分由 W3-A1 和 W3-A3 按同一方法补测）；<br>- LLM 的 prompt、cached prompt、generated 三种 token 分别测单价；<br>- FLOPs 事后由 token 数和模型配置计算。 | A | 2026-11-24 | W2-A1, W2-B1 | `eval/cost.py` 和计时子集清单已提交；Earnings dev 计时子集上，B3 和每个工具都有逐句的 `gpu_s` 和 token 记录；各类调用的 p50 `gpu_s` 和三种 token 的单价写进 Notes | todo | |
+| W2-A4 | AMI full-corpus-ASR（IHM）：<br>- 用 lhotse `prepare_ami(..., mic="ihm", partition="full-corpus-asr")` 准备数据（参数名按所装版本核实），文本归一化参数写进 Notes；<br>- 新写映射：按（会议, 说话人）和时间重叠，把 NXT 实体对到 lhotse supervision 上（起点脚本只在 NXT 段上做统计，§10.2）；去掉角色名词（含 ROLE 表漏掉的大写写法，§10.2）；<br>- AMI dev 前端（与 W1-A5 相同）；<br>- AMI dev、eval 的计时子集清单（各 200 句，方法同 W2-A3），并在 AMI dev 的计时子集上补测 `whisper_full.gpu_s`；<br>- AMI 的 KenLM（AMI train 转写）和 G5 判定（方法同 W2-A2；判定集为 AMI dev 中含目标实体的段，约 414 段）。 | A | 2026-11-25 | W0-J1, W1-A1, W1-A5, W2-A2 | 映射后 eval 目标实体数在 63–71 之间（NXT 统计为 71 个：人名 43、组织 13、地名 15，其中约 8 个是角色称呼，严格去掉后约 63 个；另有 52 个角色名词已在统计时去掉），Notes 列出实际去掉的字符串；dev 约 607–612 个；AMI dev 的 utterance JSON 全部通过 schema 校验；AMI 的计时子集清单已提交；§2.2 G5 行补上 AMI | todo | 若按 §3 末尾的顺序砍掉 E6，本任务 dropped |
 | W2-A5 | （仅当 G6 = pass）解码时偏置基线 B0+P（§12）：在 Earnings、LS dev 上出指标；测试集输出并入 W3-A1。 | A | 2026-11-24 | W1-J1, W1-A8 | `results/dev/B0P/` 有 Earnings、LS dev 的指标 | todo | G6 = fail 时设为 `dropped`，Notes 引用 W1-J1 的决策 |
 
 #### W2 · B
@@ -306,7 +308,7 @@ W0-J1 在 repo 根目录提交两个文件：
 |---|---|---|---|---|---|---|---|
 | W2-B1 | B3 / B3+L 在 dev 上跑通，并补齐改词类指标：<br>- 在指标库里加 VM 口径 HER（agwer，用 D-009 的归一化）、W−、HER_reg、实体 break rate（§13.1），有单测；<br>- B3：N-best 大小 ∈ {1, 5, 10}；Earnings、LS dev（AMI 部分见 W3-B3）；<br>- B3+L：N-best 大小 ∈ {1, 5, 10}；只在 Earnings、LS dev 上跑（AMI 没有词表，§10.1）；<br>- 实现检查：下载 `PeacefulData/HyPoradise-v0`，从 LS **train** 的 5-best 中抽 200 条跑 B3，看输出格式和 WER 是否合理；不碰它的 test 文件。 | B | 2026-11-21 | W1-J1, W1-B1, W1-B2, W1-A5, W1-A8 | `results/dev/B3/<dataset>/N{1,5,10}/metrics.json` 和 `results/dev/B3L/<dataset>/N{1,5,10}/metrics.json` 已提交，含上述改词类指标；HyPoradise 抽样检查的结论写进 Notes | todo | |
 | W2-B2 | memory.md 优化（§11.6）+ B4 / B4+L：<br>- 每个领域从 dev 中分层随机抽 80 句作选择集（每个 cluster 都有，种子 0），其余作训练集，清单提交到 `memory/splits/`；<br>- 按 §11.6 的忠实复现要求实现 corrector 和 Algorithm 1；<br>- 如果 4 个 epoch 后选择集分数没有严格高于空 memory，判为"写不出有效的 memory"：[人] 写 expert memory，并写决策。 | B | 2026-11-24 | W2-B1, W1-A8, W0-B1 | `memory/earnings21.md`、`memory/librispeech.md` 已提交（AMI 部分见 W3-B3）；`results/dev/B4/`、`results/dev/B4L/` 有指标；memory 字节数和优化器调用次数写进 Notes | todo | 读 gated 的 `memory_opt.py` 要先有 W0-B1 的访问权限 |
-| W2-B3 | agent v0（§11.5）：<br>- ReAct 循环、`n_audio` 预算、轮数上限、重复调用去重；<br>- 输出非法时修复一次，仍失败就 abstain；<br>- `finish(edits \| abstain)` 的 JSON schema（≤3 处，每处 ≤4 词）与 `structured_outputs` 约束；<br>- 最终门限（§11.4，含实现细则）；<br>- 逐句日志（§15.4），含 `evidence_sources`、Whisper 的 `hints`、`forced_abstain_reason`；<br>- 把 `agent/stubs.py` 换成 W2-A1 的正式工具。 | B | 2026-11-25 | W1-J1, W2-A1, W2-B2, W2-A3 | Earnings dev 和 LS dev 上 `n_audio=2` 跑完；`results/dev/Ours/` 有指标；日志通过 `schemas/log.schema.json` 校验 | todo | |
+| W2-B3 | agent v0（§11.5）：<br>- ReAct 循环、`n_audio` 预算、轮数上限、重复调用去重；<br>- 输出非法时修复一次，仍失败就 abstain；<br>- `finish(edits \| abstain)` 的 JSON schema（≤3 处，每处 ≤4 词）与 `structured_outputs` 约束；<br>- 最终门限（§11.4，含实现细则）；<br>- 按领域定 θ（§11.2），定下后 W3-A2、W3-B1 都用它，不再改。默认取法：θ ∈ {0.3, 0.5, 0.7} 中，低置信 span 覆盖 B0 实体错误（LS 为稀有词错误）最多、且 span 内的词不超过全部词 20% 的那个；<br>- 逐句日志（§15.4），含 `evidence_sources`、Whisper 的 `hints`、`forced_abstain_reason`；<br>- 把 `agent/stubs.py` 换成 W2-A1 的正式工具。 | B | 2026-11-25 | W1-J1, W2-A1, W2-B2, W2-A3 | Earnings dev 和 LS dev 上 `n_audio=2` 跑完；`results/dev/Ours/` 有指标；日志通过 `schemas/log.schema.json` 校验；各领域的 θ 和暂定的 τ₁、τ₂ 写进 Notes | todo | |
 
 #### W2 · J
 
@@ -323,17 +325,17 @@ W0-J1 在 repo 根目录提交两个文件：
 
 | ID | 任务 | Owner | Due | Depends | Done when | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| W3-A1 | 测试集前端与 B0/B1/B2 解码（Test-A、LS test-clean/other、AMI eval）：<br>- 完整前端，输出与 W1-A5 相同：1-best（即 B0）、N-best（beam 10、nbest 10）、ForcedAligner 词时间戳与逐词置信度；log-probs 不整集缓存（§11.3⑤）；<br>- B1：Whisper large-v3；<br>- B2：OWLS 1B/4B/9B greedy（AMI 只跑 9B）；<br>- B2+L（§12）：只跑 Test-A 和 LS；<br>- B0+P（若 G6 = pass）；<br>- OWLS 先在 CPU 上加载，再转 bf16（附录 B 第 9 条）。<br>冻结前只生成输出，不看任何指标（§0.2 第 7 条）。 | A | 2026-11-30 | W0-A1, W1-A2, W1-B6, W1-B7, W1-A5, W2-A4, W2-A3, W2-A5 | 每个测试集的 utterance JSON 条数等于清单段数，全部通过 schema 校验；B1、B2、B2+L 的输出条数相同；各系统每音频小时的 GPU 秒写进 Notes | todo | 无人值守的 GPU 任务 |
+| W3-A1 | 测试集前端与 B0/B1/B2 解码（Test-A、LS test-clean/other、AMI eval）：<br>- 完整前端，输出与 W1-A5 相同：1-best（即 B0）、N-best（beam 10、nbest 10）、ForcedAligner 词时间戳与逐词置信度；log-probs 不整集缓存（§11.3⑤）；<br>- B1：Whisper large-v3；<br>- B2：OWLS 1B/4B/9B greedy（AMI 只跑 9B）；<br>- B2+L（§12）：只跑 Test-A 和 LS；<br>- B0+P（若 G6 = pass）；<br>- OWLS 先在 CPU 上加载，再转 bf16（附录 B 第 9 条）；<br>- 按 W2-A3 的方法，在各测试划分的计时子集上补测 `whisper_full.gpu_s`（只计时，不算指标）。<br>冻结前只生成输出，不看任何指标（§0.2 第 7 条）。 | A | 2026-11-30 | W0-A1, W1-A2, W1-B6, W1-B7, W1-A5, W2-A4, W2-A3, W2-A5 | 每个测试集的 utterance JSON 条数等于清单段数，全部通过 schema 校验；B1、B2、B2+L 的输出条数相同；各系统每音频小时的 GPU 秒写进 Notes | todo | 无人值守的 GPU 任务 |
 | W3-A2 | B5 固定级联（§12 的定义）在 Earnings、LS dev 上跑通（E6 不含 B5，AMI 也没有词表）：m ∈ {1, 2, 3}（`listen_span` 的结果按前 3 个 span 算一次，三档共用），k 固定为 5（即 `lookup_terms` 的默认 top-k）；每次工具调用的输出和每处修改的 Δ 都记进日志，以便 W3-B1 换门限后离线重选；可选（Could）B5a。 | A | 2026-12-01 | W2-A1, W2-A2, W2-B3, W2-A3 | `results/dev/B5/` 有每个 m 在 W2-B3 暂定门限下的指标；日志齐全；计时子集上有 `gpu_s` | todo | m 由 W3-B1 与门限一起选定；m、k 写进 freeze-v1 |
-| W3-A3 | Test-B 前端（E1 的 Test-B 部分和主终点 P1/P2 用）：29 个电话会，约 24.9 h；与 W3-A1 相同的完整前端，B0 即其 1-best。冻结前不看指标。 | A | 2026-12-01 | W1-A2, W1-B7, W1-A5, W2-A3 | Test-B 的 utterance JSON 条数等于 W1-A2 的 Test-B 清单段数，全部通过 schema 校验；GPU 秒写进 Notes | todo | 无人值守，可以和 W3-A1 排在一起 |
+| W3-A3 | Test-B 前端（E1 的 Test-B 部分和主终点 P1/P2 用）：29 个电话会，约 24.9 h；与 W3-A1 相同的完整前端，B0 即其 1-best；同样在 Test-B 的计时子集上补测 `whisper_full.gpu_s`。冻结前不看指标。 | A | 2026-12-01 | W1-A2, W1-B7, W1-A5, W2-A3 | Test-B 的 utterance JSON 条数等于 W1-A2 的 Test-B 清单段数，全部通过 schema 校验；GPU 秒写进 Notes | todo | 无人值守，可以和 W3-A1 排在一起 |
 | W3-A4 | B6 best-of-K：B4+L 以 T=0.7 每句采样 16 个，K ∈ {2,4,8,16} 取前 K 个（嵌套，不另采样）；两种选择器 B6-vote 和 B6-ctc（§12）；只在 Earnings、LS dev 上跑，dev 只用种子 0。 | A | 2026-12-01 | W2-B2, W2-A1, W2-A3, W3-B1 | `results/dev/B6/` 有两种选择器 × K 的成本–准确率点；计时子集上有 `gpu_s`；B6-ctc 已用 W3-B1 定下的门限 | todo | 采样可以提前做，只有选择那一步要等门限 |
 
 #### W3 · B
 
 | ID | 任务 | Owner | Due | Depends | Done when | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| W3-B1 | 调参与冻结（只在 dev 上；目标见 D-017）：<br>- agent 的 prompt；θ、τ₁/τ₂ 按领域选，含 AMI（用 W3-B3 的日志）；B5、B6-ctc 用同一组门限；<br>- 在 W3-A2 的日志上按定下的门限离线选 B5 的 m；<br>- 实现失败模式指标（§13.1）；画 dev 上的 risk–coverage 曲线；<br>- 写 `configs/freeze-v1.yaml`。 | B | 2026-12-01 | W2-B3, W2-A2, W3-A2, W3-B3 | `configs/freeze-v1.yaml` 已提交，D-017 的 x 已由两人确认并写进该文件；每个要在测试集上跑的配置都有唯一的 `config_id`，并带 `owner_task`（唯一负责在测试集上跑它的任务 ID）、`experiments`（用到它的实验）和 `datasets`（要跑的测试划分）；同一配置在多个实验中只给一个 `config_id`（E2 第 1、4、6 步就是 E1 的 B4+L、Ours(n_audio=0)、Ours(n_audio=2)；E4d 的 LS"无""100"和 Earnings"有"、E8 的 7B 点都是 E1 的对应运行；E4a 的"去掉 verify"就是 E2 第 5 步）。至少包括：E1 全部系统（LS 上带词表的系统用 N=100；另有 Ours(n_audio=2) 在 LS test-clean、test-other 上的无词表配置）；E2 各步（第 3 步的 datasets 含 Test-B）；E3 的旋钮点（B3、B3+L 的 N ∈ {1,5,10}；B6-vote、B6-ctc × K ∈ {2,4,8,16} × 种子 {0,1,2}，并写明 E1 主表用的 K：dev 计时子集上成本最接近 Ours(n_audio=2) 的那个；Ours `n_audio` ∈ {0,1,2,4}，τ 网格在日志上离线套用，不另给 `config_id`）；E4–E8 的全部配置；E10 的 B3、B4；B5 的 m、k | todo | |
-| W3-B3 | AMI 的 B 侧 dev 工作（E6 用）：AMI dev 上跑 B3（N ∈ {1, 5, 10}）；按 §11.6 抽选择集、优化 `memory/ami.md`，再跑 B4；用 W2-B3 的 agent 跑 Ours(n_audio=2)，日志供 W3-B1 按 D-017 选 AMI 的 θ、τ₁、τ₂。 | B | 2026-11-30 | W2-A4, W2-B2, W2-B3 | `memory/ami.md` 和 `memory/splits/` 的 AMI 清单已提交；`results/dev/B3/ami/`、`results/dev/B4/ami/`、`results/dev/Ours/ami/` 有指标 | todo | 若按 §3 末尾的顺序砍掉 E6，本任务 dropped |
+| W3-B1 | 调参与冻结（只在 dev 上；目标见 D-017）：<br>- agent 的 prompt；τ₁/τ₂ 按领域在日志上离线选，含 AMI（用 W3-B3 的日志）；θ 用 W2-B3 定下的值（AMI 的由 W3-B3 定），不再改；B5、B6-ctc 用同一组 θ、τ₁、τ₂；<br>- 在 W3-A2 的日志上按定下的门限离线选 B5 的 m；<br>- 实现失败模式指标（§13.1）；画 dev 上的 risk–coverage 曲线；<br>- 写 `configs/freeze-v1.yaml`。 | B | 2026-12-01 | W2-B3, W2-A2, W3-A2, W3-B3 | `configs/freeze-v1.yaml` 已提交，D-017 的 x 已由两人确认并写进该文件；每个要在测试集上跑的配置都有唯一的 `config_id`，并带 `owner_task`（按测试划分写成 {划分: 任务 ID}，每个划分只归一个任务；例如 B5 的 Test-A、LS 归 W4-A2，Test-B 归 W4-A1；B3、B4、Ours(n_audio=2) 的 AMI eval 归 W4-A1）、`experiments`（用到它的实验）和 `datasets`（要跑的测试划分）；同一配置在多个实验中只给一个 `config_id`（E2 第 1、4、6 步就是 E1 的 B4+L、Ours(n_audio=0)、Ours(n_audio=2)；E4d 的 LS"无""100"和 Earnings"有"、E8 的 7B 点都是 E1 的对应运行；E4a 的"去掉 verify"就是 E2 第 5 步）。至少包括：E1 全部系统（LS 上带词表的系统用 N=100；另有 Ours(n_audio=2) 在 LS test-clean、test-other 上的无词表配置）；E2 各步（第 3 步的 datasets 含 Test-B）；E3 的旋钮点（B3、B3+L 的 N ∈ {1,5,10}；B6-vote、B6-ctc × K ∈ {2,4,8,16} × 种子 {0,1,2}，并写明 E1 主表取 K 的规则：dev 计时子集上成本最接近 Ours(n_audio=2) 的那个 K（只看成本，不看准确率；W3-A4 的计时出来后由 W4-J1 的 driver 按此规则取，全部 K 都已冻结）；Ours `n_audio` ∈ {0,1,2,4}，τ 网格在日志上离线套用，不另给 `config_id`）；E4–E8 的全部配置；E10 的 B3、B4，以及不加约束的原版 B4（§11.6）；B5 的 m、k | todo | |
+| W3-B3 | AMI 的 B 侧 dev 工作（E6 用）：AMI dev 上跑 B3（N ∈ {1, 5, 10}）；按 §11.6 抽选择集、优化 `memory/ami.md`，再跑 B4；按 W2-B3 的方法定 AMI 的 θ（写进 Notes），再用 W2-B3 的 agent 跑 Ours(n_audio=2)，日志供 W3-B1 按 D-017 选 AMI 的 τ₁、τ₂。 | B | 2026-11-30 | W2-A4, W2-B2, W2-B3 | `memory/ami.md` 和 `memory/splits/` 的 AMI 清单已提交；`results/dev/B3/ami/`、`results/dev/B4/ami/`、`results/dev/Ours/ami/` 有指标 | todo | 若按 §3 末尾的顺序砍掉 E6，本任务 dropped |
 
 #### W3 · J
 
@@ -347,7 +349,7 @@ W0-J1 在 repo 根目录提交两个文件：
 
 | ID | 任务 | Owner | Due | Depends | Done when | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| W4-A1 | Should 级实验：E5、E6，以及 E7（Test-B 上的 B5）。 | A | 2026-12-09 | W4-J1, W3-A1, W3-A3 | `results/E5/`：OWLS 1B/4B/9B 在 Test-A、LS test-clean/other 上的实体 EM（LS 为 B-WER）与 WER 曲线，B2+L 的对应数字，以及 Ours、B2-9B、B2+L 相对 B0 各自修好的实体集合的重叠表；`results/E6/`：AMI eval 上 B0、B2-9B、B3、B4、Ours(n_audio=2) 的 WER、W−、HER_reg，跨会议 sign test（WER 和 W− 用 16 场会议，需 ≥13/16；实体指标只用有标注的 11 场，需 ≥10/11）和 leave-one-meeting-out 范围；`results/E7/`：Test-B 上 B5 的指标 | todo | 按 §3 末尾的顺序砍 |
+| W4-A1 | Should 级实验：E5、E6，以及 E7（Test-B 上的 B5）。E6 的 sign test 和 leave-one-meeting-out 用 W4-B2 写的统计函数（W4-B2 在 Notes 写明可用后即可用，§0.1 第 3 步）。 | A | 2026-12-09 | W4-J1, W3-A1, W3-A3, W4-B2 | `results/E5/`：OWLS 1B/4B/9B 在 Test-A、LS test-clean/other 上的实体 EM（LS 为 B-WER）与 WER 曲线，B2+L 的对应数字，以及 Ours、B2-9B、B2+L 相对 B0 各自修好的实体集合的重叠表；`results/E6/`：AMI eval 上 B0、B2-9B、B3、B4、Ours(n_audio=2) 的 WER、W−、HER_reg，跨会议 sign test（WER 和 W− 用 16 场会议，需 ≥13/16；实体指标只用有标注的 11 场，需 ≥10/11）和 leave-one-meeting-out 范围；`results/E7/`：Test-B 上 B5 的指标 | todo | 按 §3 末尾的顺序砍 |
 | W4-A2 | E1 和 E3 的 B5、B6 测试集运行（按 freeze-v1）：Test-A、LS test-clean、LS test-other；B6-vote、B6-ctc × K × 种子 {0,1,2} 的旋钮点（E3）。 | A | 2026-12-05 | W3-J1, W3-A1, W3-A2, W3-A4, W2-A3 | freeze-v1 中归属本任务的每个 config_id × 数据集，都有 `results/E1/<run_id>/metrics.json`；计时子集上有 `gpu_s` | todo | |
 | W4-A3 | Should 级实验：E4、E8（§14.1），全部按 freeze-v1 的配置；与 E1、E2 相同的配置直接复用它们的运行（§0.2 第 7 条）。 | A | 2026-12-09 | W4-J1, W4-B1 | `results/E4/summary.csv`、`results/E8/summary.csv` 已提交，每个配置一行，含实体 EM（LS 为 B-WER）、W−、HER_reg、每句 GPU 秒；没跑的配置在 Notes 写 dropped 和 D-xxx | todo | 按 §3 末尾的顺序先砍 E8 |
 
@@ -356,8 +358,8 @@ W0-J1 在 repo 根目录提交两个文件：
 | ID | 任务 | Owner | Due | Depends | Done when | Status | Notes |
 |---|---|---|---|---|---|---|---|
 | W4-B1 | E2：RQ1 的 2×2 对照（§12），在 Test-A 和 LS test-other 上；第 3 步另跑 Test-B（RQ1 族，§13.3）。 | B | 2026-12-08 | W3-J1, W3-A1, W3-A3, W4-J1 | `results/E2/summary.csv` 有 §12 各步 × {Test-A, LS test-other}，以及第 3、6 步在 Test-B 上的行；每行有实体 EM（LS 为 B-WER）、HER_reg、VM 口径 HER、W−、每句 GPU 秒 | todo | 复用 E1 的 B4+L（第 1 步）、Ours(n_audio=0)（第 4 步）和完整版（第 6 步，含 Test-B） |
-| W4-B2 | E3：Pareto 图、等算力插值、测试集统计检验（§13.3–§13.4）、测试集 risk–coverage（§13.2）。统计函数（cluster bootstrap、Holm、跨 cluster 的 sign test、leave-one-cluster-out）在本任务里写，可以在 W3 提前写好（§0.1 第 3 步）。 | B | 2026-12-09 | W4-J1, W4-B1 | `results/E3/` 下有：(1) Test-A、LS test-other、LS test-clean 各两张 Pareto 图（纵轴为 EM 或 B-WER，以及 W−；横轴为每句 GPU 秒，对数）；(2) Ours 对 B3、B3+L、B6-vote、B6-ctc 的同成本差值表（§13.4 第 4 条；10,000 次 cluster bootstrap 95% CI；只在基线曲线的成本范围内插值，超出范围的点记为不可比，不外推），以及 Ours 对 B5 等单点系统的比较（§13.4 第 5 条）；(3) §13.3 主终点族、RQ1 族与次要族的 Holm 校正 p 值，以及 McNemar 的 b/c 表；(4) E2 其余对比的差值与 95% CI；(5) Ours 与 B4、B6 的 risk–coverage 曲线、AURC，以及 HER_reg ≤ 5% 时的覆盖率；Owner 已更新 §2.1 的 M4 | todo | |
-| W4-B3 | E10：在 HyPoradise-v0 的 `ls_clean` / `ls_other` 原始 WavLM 5-best 上跑 B3/B4（纯文本，VM 原版整句格式），只报告，不回头调参。 | B | 2026-12-09 | W3-J1 | `results/E10/summary.csv` 有 B3、B4 在 ls_clean、ls_other 上的 WER（agwer 默认口径和 D-009 口径各一份），与 HyPoradise、Voice Memory 论文的已发表数字并列 | todo | 冻结后才能跑（§0.2 第 7 条） |
+| W4-B2 | E3：Pareto 图、等算力插值、测试集统计检验（§13.3–§13.4）、测试集 risk–coverage（§13.2）。统计函数（cluster bootstrap、Holm、跨 cluster 的 sign test、leave-one-cluster-out）在本任务里写，可以在 W3 提前写好（§0.1 第 3 步）。 | B | 2026-12-09 | W4-J1, W4-B1 | `results/E3/` 下有：(1) Test-A、LS test-other、LS test-clean 各两张 Pareto 图（纵轴为 EM 或 B-WER，以及 W−；横轴为每句 GPU 秒，对数）；(2) Ours 对 B3、B3+L、B6-vote、B6-ctc 的同成本差值表（§13.4 第 4 条；10,000 次 cluster bootstrap 95% CI；Ours 的成本超出某条曲线的范围时，按该条取比较点并另报成本比，不外推），以及 Ours 对 B5 等单点系统的比较（§13.4 第 5 条）；(3) §13.3 主终点族、RQ1 族与次要族的 Holm 校正 p 值，以及 McNemar 的 b/c 表；(4) E2 其余对比的差值与 95% CI；(5) Ours 与 B4、B6 的 risk–coverage 曲线、AURC，以及 HER_reg ≤ 5% 时的覆盖率；Owner 已更新 §2.1 的 M4 | todo | |
+| W4-B3 | E10：在 HyPoradise-v0 的 `ls_clean` / `ls_other` 原始 WavLM 5-best 上跑 B3/B4（纯文本，VM 原版整句格式），只报告，不回头调参。 | B | 2026-12-09 | W3-J1 | `results/E10/summary.csv` 有 B3、B4 在 ls_clean、ls_other 上的 WER（agwer 默认口径和 D-009 口径各一份），另含不加约束的原版 B4 的 WER，与 HyPoradise、Voice Memory 论文的已发表数字并列 | todo | 冻结后才能跑（§0.2 第 7 条） |
 | W4-B4 | Could：E9 蒸馏（§14.1）。 | B | 2026-12-09 | W3-J1 | dev 轨迹池的 80/20 划分清单已提交；1.5B/3B LoRA 在共享存储下的相对路径（权重不提交）和 dev 上相对 7B 的收益保留率写进 Notes；没做则设为 `dropped` 并引用 D-xxx | todo | 时间不够就 dropped |
 | W4-B5 | E1 的 B3、B3+L、B4、B4+L 测试集运行（按 freeze-v1）：Test-A、LS test-clean、LS test-other；B3、B3+L 另跑 N ∈ {1, 10}（E3 的旋钮点）；B4+L 另跑 Test-B（主终点 P1/P2）。 | B | 2026-12-05 | W3-J1, W3-A1, W3-A3, W2-A3 | freeze-v1 中归属本任务的每个 config_id × 数据集，都有 `results/<实验ID>/<run_id>/metrics.json`；计时子集上有 `gpu_s` | todo | |
 
@@ -389,7 +391,7 @@ W0-J1 在 repo 根目录提交两个文件：
 | W5-J1 | [人] 终稿并提交。 | A+B (driver: B) | TBD | W5-A1, W5-B1, W5-B2, W4-A1, W4-A3, W4-B3 | 已由人提交；driver 已更新 §1 和 §2.1 的 M5 | todo | 截止日由 W1-J2 确认 |
 
 **时间不够时**
-- 触发条件（满足任一）：W1-J1 时 W1 仍有任务没 `done`；W2-J1 时 agent v0 还没在 dev 上跑通（R10）；W4-J1 晚于 2026-12-07；W1-J2 确认的截止日早于 2026-12-16。
+- 触发条件（满足任一）：W1-J1 时 W1 的其他任务（W1-J1 本身除外）仍有没 `done` 的；W2-J1 时 agent v0 还没在 dev 上跑通（R10）；W4-J1 晚于 2026-12-07；W1-J2 确认的截止日早于 2026-12-16。
 - 砍的顺序：先砍所有 Could，再依次砍 E8 → E6 → E7（Test-B 上的 B5）→ E10 → E5 → E4，最后把 W3 和 W4 压成一周。W1 的触发条件只先砍 E8；是否同时砍 E6（W2-A4、W3-B3 设为 `dropped`，W3-A1 不跑 AMI eval）由两人在 W1-J1 决定。顺序随本计划在 W0-J1 时由两人确认。
 - 不砍：E0–E3，以及 E1 中 Test-B 上的 B0、B4+L、Ours（主终点 P1/P2 需要）。
 
@@ -501,6 +503,7 @@ W0-J1 在 repo 根目录提交两个文件：
 - 2026-11-11 — 规划与核实完成，PLAN.md v1；AMI scenario-only 有泄漏（D-003），AMI full-corpus-ASR eval 只有 71 个目标实体，Earnings-21 + ConEC 实体密集且有真实上下文词表，相近预印本有 Agentic-GER、RECOVER；下一步 W0。
 - 2026-11-12 — PLAN.md v2：按 5 个角度的审阅修订（任务按 A/B/J 分表、J 任务定 driver、gate 改成表格、测试集纪律、预注册终点、E2 改为 2×2、成本计量协议、Earnings 规划期计数）；下一步 W0。
 - 2026-11-12 — PLAN.md v3：按 4 个角度的复审修订（门限 (a) 只认本句实际调用过的来源；预注册 RQ1 族，D-025；LS 无词表条件补进 E1；G5 改用完整 dev 判定；AMI 的 B 侧 dev 工作新增 W3-B3；冻结清单写明 owner_task；共享存储改用 `$P10_SHARED`；W1-B2 减载、记忆探针改归 B；check_plan.py 增加引用和 ID 检查）；下一步 W0。
+- 2026-11-12 — v3 推送后，按复审中已完成的一个角度再修 10 处：Whisper 整句不重复计成本、测试划分的计时补测、成本超出基线曲线时的比较点、阈值与决策的确认流程（§0.1 第 2a 步）、owner_task 按测试划分写、θ 在 W2-B3 定下、E10 的原版 B4、W4-A1 依赖统计函数、`listen_span` 的位置匹配、措辞；下一步 W0。
 
 ### 8.2 A
 
@@ -751,7 +754,7 @@ espnet 202611 的统一接口 `espnet2.bin.s2t_inference.Speech2Text` 提供四�
 | `espnet2.bin.align.ForcedAligner(model=s2t)` | 词时间戳和逐 token 概率 |
 
 - 词置信度 = 词内 token 概率的最小值。
-- 低置信 span = 置信度低于 θ 的相邻词合并而成，再并上前 5 条 N-best 之间有分歧的位置。θ 在 dev 上调（D-017），所以 span 在运行时由 `h0_words` 和 θ 算出，不写进 utterance JSON。
+- 低置信 span = 置信度低于 θ 的相邻词合并而成，再并上前 5 条 N-best 之间有分歧的位置。θ 按领域在 dev 上定（Earnings、LS 在 W2-B3，AMI 在 W3-B3；D-017），之后不再改。span 在运行时由 `h0_words` 和 θ 算出，不写进 utterance JSON。θ 决定看哪些位置、调用哪些工具，所以不能像 τ 那样事后在日志上重选。
 - N-best 的第 1 条（prefix beam search 的最优）不一定等于 h0（greedy）。凡是把 N-best 交给 LLM 或门限的地方（B3、B4、B6、agent、门限 (a)），列表一律以 h0 开头：`[h0]` + nbest 中与 h0 不同的前 N−1 条。VM prompt 里的 hypothesis 1 就是 h0。
 
 ### 11.3 工具（老师列的 6 类 → 我们的函数）
@@ -818,6 +821,7 @@ espnet 202611 的统一接口 `espnet2.bin.s2t_inference.Speech2Text` 提供四�
 2. **长度归一化**：Δ 默认不做长度归一化。G3（W1-B4）同时报告按 token 数归一化后的 AUC；如果明显更高，写决策改用。
 3. **证据匹配**：两边都先按 §10.2 归一化。
    - N-best、Whisper、redecode 这类整句来源：替换文本必须以连续词序列出现在该来源中，而且位置对得上：先把来源与 h0 做词级对齐（Levenshtein），替换文本要落在与该 span 对齐的位置上（左右各放宽 1 个词）。
+   - `listen_span`：输出只覆盖裁剪的那段音频，所以只与 h0 中被裁剪的那几个词（含两边上下文对应的词）做词级对齐，替换文本同样要落在与该 span 对齐的位置上（左右各放宽 1 个词）。
    - 词表（ConEC 和 Le et al. 都是单词列表）：替换文本中每个与原 span 不同的词，都要在词表里。
 4. **独立来源**：按模型家族计，每个家族最多算一个。
    - OWSM 家族：N-best、redecode；
@@ -1001,7 +1005,7 @@ B6-vote 和 B6-ctc 共用同一批样本：每句采样 16 个，K 取前 K 个�
 - P1、P2 构成主终点族。
 - **RQ1 族**（D-025）：E2 第 6 步对第 3 步的严格实体 EM 差和 VM 口径 HER 差，在 Test-A ∪ Test-B 上按电话会做配对 cluster bootstrap（10,000 次）。第 4、6 步用同一个 τ*。E2 的其余对比 (4−3)、(6−5)、(5−3)、(6−4)、(3−1) 和 LS test-other 上的差值，只报差值和 95% CI。
 - **次要族**：
-  1. Test-A 上，在 Ours 的成本处插值（§13.4 第 4 条），Ours 对 B3+L（N 曲线）、B6-vote、B6-ctc（K 曲线）的 ΔEM；
+  1. Test-A 上，Ours 对 B3+L（N 曲线）、B6-vote、B6-ctc（K 曲线）的 ΔEM，比较点按 §13.4 第 4 条取（Ours 的成本在曲线范围内时插值；超出范围时的取法也见该条）；
   2. Test-A 上 Ours 对 B5 的 ΔEM：B5 是单点系统，不插值，直接做配对 cluster bootstrap，并按 §13.4 第 5 条报告成本比、判定是否支配；
   3. Test-A 上 Ours 对 B4+L 的 ΔW−；
   4. LS test-other 上，Ours 对 B4+L（都用 N=100 词表）、无词表的 Ours 对 B4 的 ΔB-WER 和 ΔU-WER（无词表的 Ours 运行见 E1）。
@@ -1024,8 +1028,9 @@ B6-vote 和 B6-ctc 共用同一批样本：每句采样 16 个，K 取前 K 个�
 
 1. **测量与结果生成分开**：每个数据集的每个划分固定一个 200 句的计时子集（W2-A3）。在同一张独占的 GPU 上，以 batch 1、同步计时测量，不计模型加载时间。全量结果可以用 vLLM 并发生成。
 2. **成本记账（D-018）**
-   - 工具结果来自缓存（`cache_hit=true`）时，也按该句在计时子集上 batch 1 实测的 `gpu_s` 计入调用它的系统（前端缓存的 Whisper 整句由 W2-A3 补测，记在 `whisper_full.gpu_s`）。同一句内参数相同的重复调用（`dup_call=true`）不计成本，也不计 `n_audio`。
-   - 前端按实际用到的部分计：B0 只计 greedy；B3、B4、B6-vote 计 N-best 搜索；B6-ctc 计 N-best 搜索 + log-probs 的编码器前向（verify 要用）；B5 和 Ours 计 N-best + ForcedAligner + log-probs 的编码器前向。Whisper 整句只计入 B1、B5，以及实际调用了 `listen_full` 的句子。
+   - 工具结果来自缓存（`cache_hit=true`）时，也按该句在计时子集上 batch 1 实测的 `gpu_s` 计入调用它的系统（前端缓存的 Whisper 整句记在 `whisper_full.gpu_s`，§15.2）。同一句内参数相同的重复调用（`dup_call=true`）不计成本，也不计 `n_audio`。
+   - 前端按实际用到的部分计：B0 只计 greedy；B3、B4、B6-vote 计 N-best 搜索；B6-ctc 计 N-best 搜索 + log-probs 的编码器前向（verify 要用）；B5 和 Ours 计 N-best + ForcedAligner + log-probs 的编码器前向。
+   - Whisper：前端缓存的整句（`whisper_full.gpu_s`）只计入 B1，以及以不带 hints 的方式调用了 `listen_full` 的句子。带 hints 的 `listen_full`（B5 有词表时每句都带）是一次新的 Whisper 解码，只按该次调用实测的 `gpu_s` 计，不再另计整句。
    - LLM：在计时子集上以 batch 1 测出每个 prompt token、cached prompt token 和 generated token 的 GPU 秒，再乘以各系统相应的 token 数。
    - 每个系统同时报告总成本，以及相对共享 OWSM 前端（1-best + N-best + ForcedAligner）的增量成本。
 3. **画曲线**：每个基线家族沿各自的旋钮画出成本–准确率曲线。"准确率"在 Earnings 上指严格实体 EM，在 LS 上指 B-WER。
@@ -1036,7 +1041,7 @@ B6-vote 和 B6-ctc 共用同一批样本：每句采样 16 个，K 取前 K 个�
 4. **插值比较**：在 Ours 的成本处插值，得到"同成本下基线的最好成绩"。
    - 两者之差的 CI 不含 0，才算 Ours 赢；
    - 否则报告基线要多少成本才能追上；
-   - 不外推。
+   - 不外推。Ours 的成本高于整条基线曲线时（B3、B3+L 预计如此：它们只有一次 LLM 调用），比较点取该基线在 dev 上准确率最高的那个旋钮值，在测试集上与 Ours 做配对比较，另报成本比；这说明的是"基线在更低成本下的最好成绩"，不算同成本胜出。Ours 的成本低于整条曲线时，比较点取成本最低的旋钮值（对 Ours 不利，结论偏保守）。
 5. **单点系统**（B0、B0+P、B1、B2+L、B4、B4+L、B5）画在同一张 Pareto 图上。如果 Ours 的某个冻结配置成本不高于该系统、准确率更高（差值的 CI 不含 0），就记为"支配"；否则报告成本比和准确率差，不外推。"纯规模"的结论只看 OWLS 家族内部（D-014）。
 6. 同样的图再以 W− 为纵轴画一遍。
 7. 主表一律用 dev 上选定、写进 freeze-v1 的 τ*；测试集上扫 τ 只用于画 risk–coverage 和 Pareto 曲线，不得据此挑 τ（D-017）。
@@ -1223,7 +1228,7 @@ __pycache__/
 - `entities[].tok_start` / `tok_end`：本段 `ref` 按空格切分后的下标，左闭右开。W1-B7 输出整通电话的参考词下标，W1-A5 合并时减去该段在 W1-A2 清单里的起始下标。
 - `h0_words[].t0` / `t1`：相对段首（`seg_start`）的秒数。
 - W1-A2 段清单里的 `call`、`t0`、`t1`，在 utterance 记录里对应 `cluster`、`seg_start`、`seg_end`。LS 的 `cluster` 是说话人 ID，AMI 的是会议 ID。
-- `whisper_full.gpu_s`：计时子集上 batch 1 实测（W2-A3 补测），其余句子为 null。
+- `whisper_full.gpu_s`：计时子集上 batch 1 实测（Earnings、LS dev 由 W2-A3，AMI dev 由 W2-A4，测试划分由 W3-A1、W3-A3 补测），其余句子为 null。
 
 **工具 I/O**
 - 每个工具都有 JSON schema，并设 `"strict": true`。
@@ -1274,7 +1279,7 @@ __pycache__/
 - 每人在自己的 clone 里把 `data/`、`cache/`、`models/` 建成指向 `$P10_SHARED/p10/{data,cache,models}` 的软链接（`.gitignore` 的写法见 §15.1，软链接不会被提交）。
 - PLAN.md、Notes 和代码里只写 `$P10_SHARED/p10/...` 或其下的相对路径，不写字面的绝对路径（`check_plan.py` 会把以 `/home/`、`/tmp/` 等开头的路径判为 ERROR，按 §0.2 第 11 条就不能提交）。
 - 凡是交给对方用的产物，在任务 Notes 里写共享存储下的相对路径和 sha256。
-- 需要交接的有：dev 和测试集的 utterance JSON（W1-A5、W1-A8、W2-A4、W3-A1、W3-A3）；Earnings 的原始下载、实体与词表文件（W1-B6、W1-B7）；Whisper 输出；agent 的逐句日志（从 W2-B3 起）。
+- 需要交接的有：dev 和测试集的 utterance JSON（W1-A5、W1-A8、W2-A4、W3-A1、W3-A3）；Earnings 的文本侧原始下载、实体与词表（W1-B7）；LS 的清单与词表（W1-B6）；Whisper 输出；agent 的逐句日志（从 W2-B3 起）。
 
 ---
 
