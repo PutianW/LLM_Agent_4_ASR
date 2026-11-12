@@ -1,6 +1,6 @@
 # LLM Agent for ASR Entity Correction
 
-Course project P10. This README is the project plan: v4, revised on 2026-11-12 after the TA meeting. The earlier, longer plan and the planning research notes are in the git history (commit `6482d19`).
+Course project P10, due **2026-11-30**. This README is the project plan: v4, revised on 2026-11-12 after the TA meeting. The earlier, longer plan and the planning research notes are in the git history (commit `6482d19`).
 
 ## In one paragraph
 
@@ -131,15 +131,26 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 
 ## Timeline
 
-The deadline is still to be confirmed; we assume mid-December 2026.
+The project is due on **2026-11-30 (Mon)**. Thanksgiving (Nov 26–27) goes to unattended test runs.
 
-| Week | Dates | Done when |
-|---|---|---|
-| W1 | Nov 12–18 | AWS instance and environments up; Earnings and LibriSpeech segments and entities; OWSM front end and B0 on dev |
-| W2 | Nov 19–25 | All tools; agent v0 (ReAct + harness), B1-Q and B1-F on dev |
-| W3 | Nov 26 – Dec 2 | E2–E4 on dev; final configurations chosen and frozen |
-| W4 | Dec 3–9 | Test runs (E1 on all test sets, E2–E4 on Eval-10), statistics, error analysis |
-| W5 | Dec 10–16 | Report and poster |
+| Dates | Done when |
+|---|---|
+| Nov 12–15 (Thu–Sun) | AWS instance and environments up; Earnings and LibriSpeech segments, entities, word lists and documents; OWSM front end and B0 on dev |
+| Nov 16–20 (Mon–Fri) | All six tools; agent v0 (ReAct + harness); B1-Q and B1-F on dev |
+| Nov 21–24 (Sat–Tue) | E2–E4 on dev; final configurations chosen and frozen with the git tag by the end of Nov 24 |
+| Nov 25–27 (Wed–Fri) | Test runs, unattended: E1 on all test sets, E2–E4 on Eval-10. Gemini batch jobs are submitted on Nov 25. |
+| Nov 28–29 (Sat–Sun) | Statistics, error analysis (E5), figures |
+| Nov 30 (Mon) | Report and poster submitted |
+
+**If we fall behind** (for example, agent v0 does not run on dev by Nov 20), cut in this order:
+1. leave-one-tool-out in E3;
+2. E2 (c) and (d);
+3. tool budget 16 in E4;
+4. `gemini-4-carbon` on Eval-10;
+5. the LibriSpeech no-list runs;
+6. LibriSpeech altogether.
+
+Never cut: E1 on Earnings, E2 (a) vs (b), E3's tool groups, E4's evidence rule and CTC check, and E5.
 
 ## Who does what
 
@@ -158,21 +169,22 @@ Fill in GitHub usernames: A = ____, B = ____.
   - After vLLM's own CUDA context, about 5 GiB is left for a separate tool-server process.
     - OWSM-CTC (fp16, 1.9 GiB) plus `whisper-large-v3-turbo` (fp16, 1.5 GiB) fit.
     - OWSM plus full Whisper large-v3 (2.9 GiB) does not, so on 24 GB the listen tools use turbo.
-  - Start the tool server before vLLM. Add `--enforce-eager` to vLLM if memory is short. Check the real numbers with `nvidia-smi` in W1.
+  - Start the tool server before vLLM. Add `--enforce-eager` to vLLM if memory is short. Check the real numbers with `nvidia-smi` by Nov 15.
   - Another way out: `Qwen2.5-7B-Instruct-AWQ`.
 
 The cost estimate uses on-demand prices checked on 2026-11-12.
 
 | Item | Assumption | Estimate |
 |---|---|---|
-| `g5.2xlarge` at $1.212/h | 150–250 h: setup, front end (~15 h), dev runs (~60 h), test runs (~50 h), plus time it runs while we code | $180–300 |
-| 300 GB gp3 at $0.08/GB-month | about 1.5 months, billed even while the instance is stopped | ~$35 |
-| Gemini API (B1-F) | `gemini-3.8-flash` at $0.75 / $3.75 per 1M input / output tokens. One test pass is 11.7k prompts × (~2k input + ~1k output tokens, thinking included): ≈ $61, or ≈ $31 with the Batch API. A few dev passes of ~1.7k prompts cost ≈ $9 each. `gemini-4-carbon` on Eval-10 costs ≈ $51 (≈ $25 Batch). | $80–150 |
-| **Total** | | **≈ $300–490** |
-| Risk | instance left running 24/7 for five weeks (840 h) | ~$1,000 for the GPU alone |
+| `g5.2xlarge` at $1.212/h | 100–180 h: setup, front end (~15 h), dev runs (~40 h), test runs (~40 h), plus time it runs while we code | $120–220 |
+| 300 GB gp3 at $0.08/GB-month | about 3 weeks, billed even while the instance is stopped; delete the volume after Nov 30 | ~$15 |
+| Gemini API (B1-F) | `gemini-3.8-flash` at $0.75 / $3.75 per 1M input / output tokens. One test pass is 11.7k prompts × (~2k input + ~1k output tokens, thinking included): ≈ $61, or ≈ $31 with the Batch API. A few dev passes of ~1.7k prompts cost ≈ $9 each. `gemini-4-carbon` on Eval-10 costs ≈ $26 (≈ $13 Batch) at November prices. | $60–110 |
+| **Total** | | **≈ $200–350** |
+| Risk | instance left running 24/7 from Nov 12 to Nov 30 (~430 h) | ~$520 for the GPU alone |
 
-- `g6e.xlarge` at $1.861/h: the same 150–250 h would cost $280–465. In practice it needs fewer hours, because it decodes faster.
-- `gemini-4-carbon` costs $4 / $20 per 1M tokens from 2026-12-01, so about $330 per full test pass; that is why it is limited to Eval-10. Flash prices double on 2027-01-01.
+- `g6e.xlarge` at $1.861/h: the same 100–180 h would cost $185–335. In practice it needs fewer hours, because it decodes faster.
+- `gemini-4-carbon` costs $2 / $10 per 1M tokens until 2026-11-30, then $4 / $20. That is about $164 per full test pass (≈ $82 Batch), so it runs on Eval-10 only unless the budget allows more.
+- All API runs finish before the price increases. Batch jobs can take up to a day, so the test batch goes in on Nov 25.
 - Stop the instance whenever nothing is running, and set an AWS Budgets alert, e.g. at $100, $200 and $300.
 
 ## Running and monitoring experiments with Claude Code
