@@ -1,4 +1,4 @@
-"""Per-split Earnings-21 (ConEC) segment and core-entity counts, before and after the PLAN.md filtering rules.
+"""Per-split Earnings-21 (ConEC) segment and core-entity counts, before and after the entity filter described in README.md.
 Usage: python e21_split_counts.py <root>
 Expected layout under <root> (all files downloaded from the public repos):
   meta/earnings21-file-metadata.csv      revdotcom/speech-datasets earnings21/earnings21-file-metadata.csv
