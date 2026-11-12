@@ -1,3 +1,6 @@
+> **当前方案与进度以 [PLAN.md](PLAN.md) 为准**（v3，2026-11-12）；英文简版见 [docs/project_summary.md](docs/project_summary.md)；agent 先读 [AGENTS.md](AGENTS.md)。
+> 下面是 2026-10-21 的早期方案，留作记录。其中的主数据集（AMI scenario-only）、每句最多 2 次调用、基线编号等已被 PLAN.md 取代，对应关系见 PLAN.md §9.4。
+
 **基于有限音频工具调用的语音识别实体纠错**  
 *Budget-Constrained Named-Entity Correction for ASR with Audio Tools*
 

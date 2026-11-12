@@ -218,3 +218,36 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- P10 project (PLAN.md §15.1) ----
+# data/, cache/, models/ are symlinks to shared storage: no trailing slash, so the symlinks are ignored too
+/data
+/cache
+/models
+exp/
+dump/
+wandb/
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.m4a
+*.sph
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.h5
+*.arpa
+*.arpa.gz
+*.klm
+*.parquet
+*.arrow
+*.zip
+*.tar
+*.tar.gz
+*.env
+.netrc
