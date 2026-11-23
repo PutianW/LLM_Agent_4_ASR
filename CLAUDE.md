@@ -10,9 +10,9 @@ README.md (imported above) is the plan: what to build, and in which order. This 
    - Run `git pull --rebase --autostash`.
    - Read `git log --oneline -15` and the README timeline.
 2. Check the machine.
-   - Run `nvidia-smi`, `df -h /opt/p10` and `tmux ls`.
+   - Run `nvidia-smi`, `df -h /opt/p10` and `tmux ls` (it lists only your own Linux user's sessions).
    - Check that the shared services answer: `curl -s 127.0.0.1:8000/v1/models` and `curl -s 127.0.0.1:8100/health`.
-3. Work on the first unfinished core item of today's row in the README timeline. Start stretch goals only after every core item of the day runs end to end.
+3. Work on the first unfinished core item of today's row in the README timeline that belongs to your role, A or B (README, Who does what: match it against `git config user.name`, or ask the user). Start stretch goals only after every core item of the day runs end to end.
 4. Ask the user first before:
    - anything that needs sudo or a new secret;
    - deleting data;
@@ -26,10 +26,17 @@ README.md (imported above) is the plan: what to build, and in which order. This 
 - **Users and clones:** each member has their own Linux user and their own clone of this repo.
 - **Shared storage:** shared, git-ignored data lives in `/opt/p10/`. In each clone, `data`, `cache`, `models` and `exp` are symlinks to `/opt/p10/{data,cache,models,exp}`.
 - **Virtual environments:** they live outside the repo, in `/opt/p10/venvs/audio` and `/opt/p10/venvs/llm` (uv, Python 3.12).
-- **Secrets:** they are in the clone's `.env` (`HF_TOKEN`, `GEMINI_API_KEY`). Never print, log or commit them.
+  - uv keeps their Python in `/opt/p10/python` (`UV_PYTHON_INSTALL_DIR`, set in both members' `~/.bashrc`), never in a home folder, which the other user cannot read. `readlink -f /opt/p10/venvs/*/bin/python` must point there.
+  - A creates them. Either member may add a package after telling the other, and then updates `envs/*.txt`.
+- **Secrets:** they are in the clone's `.env` (`HF_TOKEN`, `GEMINI_API_KEY`). Never print, log or commit them. Search the clone with the Grep tool, never with `grep -r`: a recursive grep prints `.env` lines into the transcript.
 - **Model cache:** downloads go to one shared Hugging Face cache, `HF_HOME=/opt/p10/models/hf` (also set in `.env`), so each model is downloaded once for both users.
-- **Shared services:** they run in a tmux session named `services`, bound to 127.0.0.1. Start them once, and check that they are not already running before starting a copy.
-  - **Tool server**, port 8100 (`asr/server.py`, FastAPI). It loads OWSM-CTC, Whisper and the RAG index once. Start it before vLLM.
+- **Shared services:** both sessions use one vLLM server and one tool server, bound to 127.0.0.1.
+  - A starts and restarts them, in A's own tmux session `services`. A tmux session belongs to one Linux user: B cannot see, attach to or stop it, or the processes in it.
+  - Each server appends its console output to a shared log: end its command with `2>&1 | tee -a /opt/p10/exp/services/<name>.log`, where `<name>` is `tool` or `vllm` (create the folder first).
+  - Check them with the two `curl` commands above and `tail -n 50 /opt/p10/exp/services/*.log`, not with `tmux ls`.
+  - Start a copy only when both ports are free (`ss -ltn | grep -E ':(8000|8100) '` prints nothing) and `nvidia-smi` shows no leftover server. If B has to start them while A is away, B uses B's own tmux session and the same log files, and tells A.
+  - The tool server runs the `kb/` code of the clone it was started from. After B pushes a `kb/` change, the member who started it pulls and restarts it.
+  - **Tool server**, port 8100 (`asr/server.py`, FastAPI). It loads OWSM-CTC, Whisper and the RAG index once. On a 24 GB GPU, start it before vLLM; on the 48 GB GPU the order does not matter.
   - **vLLM**, port 8000:
     ```bash
     vllm serve Qwen/Qwen2.5-7B-Instruct --enable-auto-tool-choice --tool-call-parser hermes --gpu-memory-utilization 0.5 --max-model-len 16384 --host 127.0.0.1 --port 8000
@@ -120,7 +127,7 @@ Contracts (README, System). Change them only after telling the other member.
 
 - Tune prompts, θ and τ on dev only.
 - Before the freeze, the front end may decode the test splits, but test outputs are never scored or inspected.
-- To freeze: `git tag freeze-v1 && git push origin freeze-v1`.
+- To freeze, once both members have pushed their dev configurations, one member runs `git pull --rebase --autostash && git push origin main && git tag freeze-v1 && git push origin freeze-v1`. The other runs `git pull --rebase --autostash && git fetch --tags`, and starts test runs only when `git rev-parse freeze-v1 origin/main` prints the same hash twice.
 - After the freeze, each test configuration runs once. Rerun only after a crash, and say so in the commit message.
 
 ## Git

@@ -198,27 +198,31 @@ The work runs in Claude Code sessions on the instance itself, because a cloud ch
 
 **One-time setup, done by a person (about 30 min):**
 1. Launch the instance and SSH in.
-2. Create one Linux user per member (`sudo adduser <name>`), so that each has their own Claude login and git identity. Create a shared group-writable folder `/opt/p10`.
+2. Create one Linux user per member (`sudo adduser <name>`), so that each has their own Claude login and git identity. Create a shared folder `/opt/p10` owned by a group `p10` (setgid, mode 2775), with a `python/` subfolder.
+   - In both users' `~/.bashrc`, set `umask 002`, `HF_HOME=/opt/p10/models/hf` and `UV_PYTHON_INSTALL_DIR=/opt/p10/python`, before anyone creates a venv.
+   - Without `UV_PYTHON_INSTALL_DIR`, uv puts Python 3.12 in one user's home folder, and the other user cannot run the shared venvs.
 3. Install the tools:
-   - `sudo apt-get install -y tmux git poppler-utils`;
+   - `sudo apt-get install -y tmux git poppler-utils ffmpeg`;
    - uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`;
    - Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`.
-4. Clone the repo into your home folder. Run `gh auth login`, or add an SSH key, so that you can push. Put `HF_TOKEN` and `GEMINI_API_KEY` in `.env` inside the clone; it is git-ignored.
-5. Start Claude Code inside tmux: `tmux new -s p10`, then `claude --remote-control "p10-<name>"`.
-   - The first time, press `c` to copy the login URL, open it in a laptop browser, and paste the code back.
+4. Clone the repo into your home folder. Give each user a deploy key with write access (repo → Settings → Deploy keys), so that you can push. Put `HF_TOKEN` and `GEMINI_API_KEY` in `.env` inside the clone; it is git-ignored. Create it with `install -m 600 /dev/null .env` and fill it in an editor, so that the keys stay out of the shell history.
+5. Start Claude Code.
+   - The first time, run plain `claude` in the clone to log in and trust the folder, then `/exit`. To log in, press `c` to copy the login URL, open it in a laptop browser, and paste the code back.
+   - Then start the working session inside tmux: `tmux new -A -s p10-<name>`, then `claude --remote-control "p10-<name>"`. If the footer shows no `/rc active`, type `/remote-control p10-<name>`.
+   - Keep the default auto permission mode. Accept-edits mode would ask for approval of almost every command.
    - Remote Control lets you follow and steer the session from claude.ai/code or the Claude app, which is handy during the Thanksgiving runs.
    - Remote Control needs a Claude subscription login, not an API key, and the instance must stay on.
 6. Send the kickoff prompt below as the first message.
 
 **Kickoff prompt:**
 
-> Today is &lt;date&gt;. Read README.md and CLAUDE.md, check the current state (git log, `/opt/p10`, running tmux sessions), and continue with the first unfinished core item in the README timeline. Ask me before any step that needs sudo or a secret, or that would spend beyond the README budget.
+> Today is &lt;date&gt; and I am member &lt;A or B&gt;. Read README.md and CLAUDE.md, check the current state (git log, `/opt/p10`, the shared services), and continue with the first unfinished core item of today's timeline row that belongs to my role. Ask me before any step that needs sudo or a secret, or that would spend beyond the README budget.
 
 **Two members at once:**
 - Work in separate clones, one per Linux user.
 - Split work by area: A takes `data_prep/` and `asr/`; B takes `kb/`, `agent/`, `baselines/` and `eval/`.
 - Pull before you start, and push small commits.
-- Both sessions share one vLLM server and one tool server (CLAUDE.md, Machine layout).
+- Both sessions share one vLLM server and one tool server, which A runs (CLAUDE.md, Machine layout).
 
 ## Repository
 

@@ -1,5 +1,6 @@
 {
   "permissions": {
+    "additionalDirectories": ["/opt/p10"],
     "allow": [
       "Bash(nvidia-smi *)",
       "Bash(tail *)",
@@ -20,6 +21,10 @@
       "Bash(git push --force *)",
       "Bash(git push -f *)",
       "Bash(cat .env*)",
+      "Bash(grep -r*)",
+      "Bash(grep -R*)",
+      "Bash(grep -nr*)",
+      "Bash(grep --recursive*)",
       "Read(./.env)"
     ]
   }
