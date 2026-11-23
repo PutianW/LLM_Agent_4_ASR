@@ -1,6 +1,6 @@
 # LLM Agent for ASR Entity Correction
 
-Course project P10, due **2026-11-30**. This README is the project plan: v4, revised on 2026-11-12 after the TA meeting. The earlier, longer plan and the planning research notes are in the git history (commit `6482d19`).
+Course project P10, due **2026-11-30**. This README is the project plan: v4, revised on 2026-11-12 after the TA meeting, with the timeline rescheduled on 2026-11-23. The earlier, longer plan and the planning research notes are in the git history (commit `6482d19`).
 
 ## In one paragraph
 
@@ -70,7 +70,7 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 **What each system sees.**
 - **Agent prompt:** h0 with confidence marks and the 5-best list. The agent reaches the word list only through `lookup_terms`.
 - **On LibriSpeech:** `lookup_terms` searches the utterance's bias list (none in the no-list run), and `search_docs` is off.
-- **Default agent:** ReAct flow, all six tools, the full harness, budget 8.
+- **Default agent:** ReAct flow, the full harness, budget 8, and every tool that exists: the five core tools, plus `redecode_with_hints` if it gets built.
 - **B1 baselines:** the same JSON output, but no evidence rule and no CTC check.
 
 | Component | Model |
@@ -85,7 +85,7 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 | Dataset | Role | Details |
 |---|---|---|
 | Earnings-21 + ConEC | Main | 44 earnings calls, 39.3 h. ConEC adds corrected entity tags and, per call, a context word list (median 691 words, with distractors), the slides and press releases (PDF), and participant names. These feed `lookup_terms` and `search_docs`. Splits are by call. Dev: 4 calls (688 segments, 1,089 core entities). Test: the other 40 calls (6,134 segments, about 8,200 entities). Eval-10 (11 calls, 2,466 entities) is also reported alone. |
-| LibriSpeech test-clean, test-other | Second domain (the HyPoradise audiobook domain) | 2,620 + 2,939 utterances. Rare words come with the Le et al. (2021) bias lists at N = 100. These lists always contain the answer, so we also run without a list. Dev: a fixed random 500 utterances from each of dev-clean and dev-other, with lists we build the same way. |
+| LibriSpeech test-clean, test-other | Second domain (the HyPoradise audiobook domain); stretch goal | 2,620 + 2,939 utterances. Rare words come with the Le et al. (2021) bias lists at N = 100. These lists always contain the answer, so we also run without a list. Dev: a fixed random 500 utterances from each of dev-clean and dev-other, with lists we build the same way. |
 
 - **Core entities** are PERSON, ORG, GPE, LOC and PRODUCT.
   - Entities that are only "the" or "and" are dropped.
@@ -107,11 +107,11 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 ## Experiments
 
 - Every design choice is made on dev. The final configurations are frozen with a git tag before any test run, and each test configuration runs once.
-- E1 runs on all test sets. E2–E4 are developed on dev; their frozen variants are reported on Earnings Eval-10.
+- E1–E4 are developed on dev and reported on Earnings Eval-10. Test-B and LibriSpeech are stretch goals (see Timeline).
 
 | ID | Question | Variants | Owner |
 |---|---|---|---|
-| E1 | Main result | B0, B1-Q, B1-F and the agent, on Earnings test and LibriSpeech test; on LibriSpeech, B1-Q and the agent also run without a list | A+B |
+| E1 | Main result | B0, B1-Q, B1-F and the agent on Eval-10. If time allows, also on Test-B and on LibriSpeech, where B1-Q and the agent also run without a list. | A+B |
 | E2 | Agentic flow | (a) Fixed pipeline: for the 3 lowest-confidence spans, run `lookup_terms`, `search_docs` (span text) and `listen_span` (hints: top-5 lookups); once per segment, run `listen_full` and `redecode_with_hints` (hints: top-10 lookups); then one LLM decision, verified only by the harness's CTC check. (b) ReAct: the agent picks tools step by step (default). (c) Plan → act → verify. (d) Proposer + critic: a second LLM pass must approve each edit. | B |
 | E3 | Tools | No tools (agent prompt and full harness, zero tools); ASR tools only; knowledge tools only; both (default); plus leaving out one tool at a time | A |
 | E4 | Harness | Remove one piece at a time: the output contract (the agent then returns a full sentence, aligned to h0 with `edit_eval.lev_align`), the evidence rule, the CTC check. Also tool budget 8 (default) vs 16. | B |
@@ -131,26 +131,28 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 
 ## Timeline
 
-The project is due on **2026-11-30 (Mon)**. Thanksgiving (Nov 26–27) goes to unattended test runs.
+The project is due on **2026-11-30 (Mon)**. Status on 2026-11-23: only the planning scripts listed under Repository exist, and implementation starts now. The work runs on the AWS instance with Claude Code (`CLAUDE.md` has the operating instructions).
 
-| Dates | Done when |
+| Day | Core deliverable: done when it runs end to end and writes `results/` |
 |---|---|
-| Nov 12–15 (Thu–Sun) | AWS instance and environments up; Earnings and LibriSpeech segments, entities, word lists and documents; OWSM front end and B0 on dev |
-| Nov 16–20 (Mon–Fri) | All six tools; agent v0 (ReAct + harness); B1-Q and B1-F on dev |
-| Nov 21–24 (Sat–Tue) | E2–E4 on dev; final configurations chosen and frozen with the git tag by the end of Nov 24 |
-| Nov 25–27 (Wed–Fri) | Test runs, unattended: E1 on all test sets, E2–E4 on Eval-10. Gemini batch jobs are submitted on Nov 25. |
-| Nov 28–29 (Sat–Sun) | Statistics, error analysis (E5), figures |
-| Nov 30 (Mon) | Report and poster submitted |
+| Mon 11-23 | Instance up, environments and models installed; Earnings-21 + ConEC downloaded; manifests and entities for dev, Eval-10 and Test-B; OWSM front end and B0 on dev |
+| Tue 11-24 | Tools `listen_full`, `listen_span`, `verify`, `lookup_terms` and `search_docs`; agent v0 (ReAct + harness), B1-Q and B1-F on dev; front end on Eval-10 and Test-B overnight |
+| Wed 11-25 | θ, τ and the prompt tuned on dev; on dev, E2 (a) vs (b), E3 tool groups, and E4 without the evidence rule and without the CTC check; configurations frozen with `git tag freeze-v1` |
+| Thu–Fri 11-26/27 | Unattended test runs on Eval-10 (E1–E4); E1 systems on Test-B if time |
+| Sat 11-28 | Statistics, tables, figures; error analysis (E5) on at least 50 cases (100 if time) |
+| Sun 11-29 | Report and poster |
+| Mon 11-30 | Final check and submission |
 
-**If we fall behind** (for example, agent v0 does not run on dev by Nov 20), cut in this order:
-1. leave-one-tool-out in E3;
-2. E2 (c) and (d);
-3. tool budget 16 in E4;
-4. `gemini-4-carbon` on Eval-10;
-5. the LibriSpeech no-list runs;
-6. LibriSpeech altogether.
+**Stretch goals**, attempted only once every core item of the day works:
+- `redecode_with_hints`;
+- Test-B for all of E1;
+- LibriSpeech;
+- E2 (c) and (d);
+- leaving out one tool at a time;
+- tool budget 16;
+- `gemini-4-carbon` on Eval-10.
 
-Never cut: E1 on Earnings, E2 (a) vs (b), E3's tool groups, E4's evidence rule and CTC check, and E5.
+**Never cut:** E1 on Eval-10, E2 (a) vs (b), E3's tool groups, E4's evidence rule and CTC check, and E5.
 
 ## Who does what
 
@@ -162,59 +164,69 @@ Fill in GitHub usernames: A = ____, B = ____.
 
 ## Compute: AWS
 
-- **Instance:** `g5.2xlarge` (1× A10G 24 GB, 8 vCPU, 32 GiB RAM) in us-east-1, with an AWS Deep Learning AMI (Ubuntu) and a 300 GB gp3 volume.
-  - If 24 GB is too tight, use `g6e.xlarge`: 1× L40S 48 GB, but only 4 vCPU. It decodes about 1.4× faster per request, and its larger KV cache allows bigger batches.
-- **Fitting into 24 GB** (about 22.5 GiB usable):
-  - vLLM with `--gpu-memory-utilization 0.75 --max-model-len 8192`. Qwen weights take 14.2 GiB in bf16, which leaves a KV cache of about 35k tokens; 0.65 would leave none.
-  - After vLLM's own CUDA context, about 5 GiB is left for a separate tool-server process.
-    - OWSM-CTC (fp16, 1.9 GiB) plus `whisper-large-v3-turbo` (fp16, 1.5 GiB) fit.
-    - OWSM plus full Whisper large-v3 (2.9 GiB) does not, so on 24 GB the listen tools use turbo.
-  - Start the tool server before vLLM. Add `--enforce-eager` to vLLM if memory is short. Check the real numbers with `nvidia-smi` by Nov 15.
-  - Another way out: `Qwen2.5-7B-Instruct-AWQ`.
+- **Recommended instance: `g6e.2xlarge`** in us-east-1: 1× L40S 48 GB, 8 vCPU, 64 GiB RAM, $2.24/h on-demand.
+  - One GPU holds everything at full size: Qwen2.5-7B in vLLM, OWSM-CTC, Whisper large-v3 and the RAG embedder. No memory tuning is needed, which matters with one week left.
+  - It decodes about 1.4× faster than an A10G and has room for many parallel requests.
+  - 8 vCPU and 64 GiB RAM are enough for both members' Claude Code sessions plus data preparation.
+- **Budget option: `g5.2xlarge`** (1× A10G 24 GB, 8 vCPU, 32 GiB RAM, $1.21/h). It needs the 24 GB recipe:
+  - vLLM with `--gpu-memory-utilization 0.75 --max-model-len 8192`;
+  - OWSM-CTC and `whisper-large-v3-turbo` in fp16 in the tool server, started before vLLM;
+  - full Whisper large-v3 does not fit next to them.
+- **Image and disk:** an AWS Deep Learning Base GPU AMI (Ubuntu 22.04, NVIDIA driver preinstalled), with a 200 GB gp3 root volume.
+- **Quota:** one instance needs 8 vCPUs of the "Running On-Demand G and VT instances" quota in its region. We already have this; new accounts start at 0.
+- **Security:** allow SSH only from your own IPs, and bind vLLM and the tool server to 127.0.0.1.
 
-The cost estimate uses on-demand prices checked on 2026-11-12.
+Cost for the remaining week, at on-demand prices checked in November 2026:
 
 | Item | Assumption | Estimate |
 |---|---|---|
-| `g5.2xlarge` at $1.212/h | 100–180 h: setup, front end (~15 h), dev runs (~40 h), test runs (~40 h), plus time it runs while we code | $120–220 |
-| 300 GB gp3 at $0.08/GB-month | about 3 weeks, billed even while the instance is stopped; delete the volume after Nov 30 | ~$15 |
-| Gemini API (B1-F) | `gemini-3.8-flash` at $0.75 / $3.75 per 1M input / output tokens. One test pass is 11.7k prompts × (~2k input + ~1k output tokens, thinking included): ≈ $61, or ≈ $31 with the Batch API. A few dev passes of ~1.7k prompts cost ≈ $9 each. `gemini-4-carbon` on Eval-10 costs ≈ $26 (≈ $13 Batch) at November prices. | $60–110 |
-| **Total** | | **≈ $200–350** |
-| Risk | instance left running 24/7 from Nov 12 to Nov 30 (~430 h) | ~$520 for the GPU alone |
+| `g6e.2xlarge` at $2.24/h | 100–170 h: on during work hours and the unattended test runs, at most 24/7 until Nov 30 | $225–380 |
+| 200 GB gp3 at $0.08/GB-month | about one week; delete the volume after submission | ~$5 |
+| Gemini API for B1-F, `gemini-3.8-flash` at $0.75 / $3.75 per 1M input / output tokens | ≈ $0.005 per prompt (~2k input + ~1k output tokens): ≈ $4 per dev pass, ≈ $10 on Eval-10, ≈ $23 on Test-B | $20–50 |
+| **Total** | | **≈ $250–435** |
 
-- `g6e.xlarge` at $1.861/h: the same 100–180 h would cost $185–335. In practice it needs fewer hours, because it decodes faster.
-- `gemini-4-carbon` costs $2 / $10 per 1M tokens until 2026-11-30, then $4 / $20. That is about $164 per full test pass (≈ $82 Batch), so it runs on Eval-10 only unless the budget allows more.
-- All API runs finish before the price increases. Batch jobs can take up to a day, so the test batch goes in on Nov 25.
+- With `g5.2xlarge`, the GPU line drops to about $120–205.
+- `gemini-4-carbon` on Eval-10 (stretch) adds about $26 at its price until Nov 30 ($2 / $10).
 - Stop the instance whenever nothing is running, and set an AWS Budgets alert, e.g. at $100, $200 and $300.
 
-## Running and monitoring experiments with Claude Code
+## Working with Claude Code on the instance
 
-1. **Install on the instance:** `curl -fsSL https://claude.ai/install.sh | bash`, then `claude doctor`.
-2. **Log in over SSH:** run `claude`, press `c` to copy the login URL, open it in a laptop browser, and paste the code back.
-3. **Work inside tmux** (`tmux new -s p10`) so sessions survive SSH drops.
-4. **Follow from your phone or laptop:** run `claude remote-control` in the repo folder, then open the session from claude.ai/code or the Claude app.
-   - This needs a Claude subscription login, not an API key.
-   - The instance must stay on.
-5. **Start long jobs yourself,** under tmux or nohup.
-   - Per-segment outputs and `run.log` go to `exp/<run_id>/`.
-   - `config.yaml` and `metrics.json` go to `results/<run_id>/`.
-6. **Let Claude watch the jobs:**
-   - ask it to monitor `tail -F exp/<run_id>/run.log | grep --line-buffered -E "Traceback|out of memory|metrics"`;
-   - or use `/loop 15m check results/ and exp/ and report only failures and new metrics`. This fires only while the session is open and Claude is idle; for overnight checks use step 7.
-7. **Unattended summaries:** add a cron entry like the one below. Each `claude -p` run is stateless, so a marker file tracks what was already summarized.
-   - cron has a minimal `PATH`, so use the full path that `command -v claude` prints.
-   - Replace `~/LLM_Agent_4_ASR` with the path of your clone; paths are case-sensitive.
-   ```bash
-   0 * * * * cd ~/LLM_Agent_4_ASR && ~/.local/bin/claude -p "Summarize runs in results/ and exp/ newer than exp/.last_summary and flag failures" --allowedTools "Read,Bash(find *),Bash(tail *),Bash(nvidia-smi *)" >> exp/summary.log 2>&1; touch exp/.last_summary
-   ```
-8. **Permissions:** in `.claude/settings.json`, pre-allow safe commands (`nvidia-smi`, `tail`, `ls`, our run scripts). Deny `rm -rf`, `git push --force`, `sudo`, and reading `.env`.
+The work runs in Claude Code sessions on the instance itself, because a cloud chat session cannot reach AWS. The repo carries everything a new session needs:
+- this plan;
+- `CLAUDE.md`, the operating instructions, which Claude Code loads at the start of every session;
+- `.claude/settings.json`, the shared permission rules.
+
+**One-time setup, done by a person (about 30 min):**
+1. Launch the instance and SSH in.
+2. Create one Linux user per member (`sudo adduser <name>`), so that each has their own Claude login and git identity. Create a shared group-writable folder `/opt/p10`.
+3. Install the tools:
+   - `sudo apt-get install -y tmux git poppler-utils`;
+   - uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`;
+   - Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`.
+4. Clone the repo into your home folder. Run `gh auth login`, or add an SSH key, so that you can push. Put `HF_TOKEN` and `GEMINI_API_KEY` in `.env` inside the clone; it is git-ignored.
+5. Start Claude Code inside tmux: `tmux new -s p10`, then `claude --remote-control "p10-<name>"`.
+   - The first time, press `c` to copy the login URL, open it in a laptop browser, and paste the code back.
+   - Remote Control lets you follow and steer the session from claude.ai/code or the Claude app, which is handy during the Thanksgiving runs.
+   - Remote Control needs a Claude subscription login, not an API key, and the instance must stay on.
+6. Send the kickoff prompt below as the first message.
+
+**Kickoff prompt:**
+
+> Today is &lt;date&gt;. Read README.md and CLAUDE.md, check the current state (git log, `/opt/p10`, running tmux sessions), and continue with the first unfinished core item in the README timeline. Ask me before any step that needs sudo or a secret, or that would spend beyond the README budget.
+
+**Two members at once:**
+- Work in separate clones, one per Linux user.
+- Split work by area: A takes `data_prep/` and `asr/`; B takes `kb/`, `agent/`, `baselines/` and `eval/`.
+- Pull before you start, and push small commits.
+- Both sessions share one vLLM server and one tool server (CLAUDE.md, Machine layout).
 
 ## Repository
 
 | Path | Content |
 |---|---|
 | `README.md` | This plan |
-| `CLAUDE.md` | One line, `@README.md`, so Claude Code loads the plan |
+| `CLAUDE.md` | Imports this README and adds the operating instructions for Claude Code on the instance |
+| `.claude/settings.json` | Shared Claude Code permissions: safe read-only commands allowed, destructive ones denied |
 | `data_prep/earnings21/e21_split_counts.py` | Reproduces the Earnings-21 splits, segments and entity filter |
 | `eval/edit_eval.py` | Reference metrics: entity accuracy, harmful-edit classification, B-WER/U-WER, McNemar, bootstrap |
 

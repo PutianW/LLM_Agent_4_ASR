@@ -224,6 +224,7 @@ __marimo__/
 /data
 /cache
 /models
+/exp
 exp/
 dump/
 wandb/
