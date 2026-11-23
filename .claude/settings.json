@@ -24,7 +24,18 @@
       "Bash(grep -r*)",
       "Bash(grep -R*)",
       "Bash(grep -nr*)",
-      "Bash(grep --recursive*)",
+      "Bash(grep -nR*)",
+      "Bash(grep -ir*)",
+      "Bash(grep -iR*)",
+      "Bash(grep -inr*)",
+      "Bash(grep -nir*)",
+      "Bash(grep -lr*)",
+      "Bash(grep -Er*)",
+      "Bash(grep -Ir*)",
+      "Bash(grep * -r*)",
+      "Bash(grep * -R*)",
+      "Bash(grep *--recursive*)",
+      "Bash(rgrep *)",
       "Read(./.env)"
     ]
   }

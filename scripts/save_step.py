@@ -12,8 +12,10 @@ check  Must end with OK before a step folder is committed. With no folder given,
        in steps/. It fails on: TODO lines left in summary.md; keys; a file over 1 MB or a folder over
        5 MB; file types that must not be committed; symlinks and binary files; chat prompts dumped
        into a log; 8-word runs of reference text (from data/earnings21/*.jsonl and the ConEC .nlp
-       files under data/earnings21/raw/); test-split scores before the freeze-v1 tag; files that
-       .gitignore would leave out.
+       files under data/earnings21/raw/); before the freeze-v1 tag, scores in a [metrics] line that
+       names eval10 or testB, or in a file whose name does; files that .gitignore would leave out.
+       OK does not prove a log is clean: short ConEC lookups, PDF passages, participant names and
+       single entities are invisible to it.
 
 Standard library only, Python 3.8 or newer: it runs with the system python3 or either venv.
 It never prints a key's value.
@@ -25,6 +27,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -41,8 +44,10 @@ NGRAM = 8  # this many consecutive reference words in a file count as leaked ref
 STEP_RE = re.compile(r"^\d{8}-\d{4}_[AB]_[a-z0-9][a-z0-9-]*$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 RUN_ID_RE = re.compile(r"^\d{8}-\d{4}_")
-TEST_SPLIT_RE = re.compile(r"_(eval10|testB)_")
-SCORE_RE = re.compile(r"\[metrics\].*\b(wer|cer|acc|accuracy|entity|entities|f1|recall|precision)\b", re.I)
+TEST_SPLIT_RE = re.compile(r"(?<![a-z0-9])(?:eval-?10|test-?b)(?![a-z0-9])", re.I)  # eval10, Eval-10, testB, Test-B
+# A score name; "_" and "-" separate words, so entity_acc, h0_wer and b-wer count, but accept_rate does not.
+SCORE_RE = re.compile(r"(?<![a-z0-9])(?:wer|cer|acc|accuracy|f1|recall|precision|harm|harmful|break)(?![a-z0-9])", re.I)
+CODE_RE = re.compile(r"\[code\]\s+(\S+)")  # a runner's first line: [code] <git describe --always --dirty>
 TODO_RE = re.compile(r"^\s*TODO\b", re.M)
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 WORD_RE = re.compile(r"[a-z0-9]+(?:'[a-z0-9]+)*")
@@ -61,7 +66,8 @@ SECRET_PATTERNS = [
     ("google-api-key", re.compile(r"AIza[0-9A-Za-z_\-]{35}")),
     ("github-token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})")),
     ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    # the whole block, or to the end of the text when its END line is missing
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)", re.S)),
 ]
 SECRET_NAME_RE = re.compile(r"(TOKEN|KEY|SECRET|PASSWORD|PASSWD)", re.I)
 NOT_SECRET_NAME_RE = re.compile(r"_(PATH|DIR|FILE|HOME|URL)$", re.I)
@@ -245,18 +251,30 @@ def reference_grams():
 
 
 def reference_hits(text: str, grams: set):
-    """(number of leaked 8-word runs, line of the first one, its words)."""
+    """(number of leaked 8-word runs, line of the first one). The words are not returned: on a test
+    split, printing them would show test reference text to the session."""
     stream = []  # (word, line number), across line breaks
     for number, line in enumerate(text.split("\n"), 1):
         stream.extend((w, number) for w in words_of(line))
     hits, first = 0, None
     for i in range(len(stream) - NGRAM + 1):
-        run = " ".join(w for w, _ in stream[i:i + NGRAM])
-        if hash(run) in grams:
+        if hash(" ".join(w for w, _ in stream[i:i + NGRAM])) in grams:
             hits += 1
             if first is None:
-                first = (stream[i][1], run)
+                first = stream[i][1]
     return hits, first
+
+
+def test_score_line(text: str, name: str):
+    """Line number of the first [metrics] line with a score on a test split, or None. The split is
+    named on the line itself (split=eval10) or in the file name."""
+    file_is_test = bool(TEST_SPLIT_RE.search(name))
+    for number, line in enumerate(text.split("\n"), 1):
+        if "[metrics]" not in line:
+            continue
+        if SCORE_RE.search(line.split("[metrics]", 1)[1]) and (file_is_test or TEST_SPLIT_RE.search(line)):
+            return number
+    return None
 
 
 # ---- logs ---------------------------------------------------------------------------------------
@@ -294,9 +312,10 @@ def shorten(text: str, origin: str):
 
 
 def dest_name(src: Path, taken: set) -> str:
-    """exp/<run_id>/run.log becomes <run_id>__run.log; names end in .log or .txt."""
+    """exp/<run_id>/run.log becomes <run_id>__run.log, and a folder named after a test split is kept
+    the same way, so the test-score check still sees the split; names end in .log or .txt."""
     name = src.name
-    if RUN_ID_RE.match(src.parent.name):
+    if RUN_ID_RE.match(src.parent.name) or TEST_SPLIT_RE.search(src.parent.name):
         name = f"{src.parent.name}__{name}"
     if not name.lower().endswith((".log", ".txt")):
         name += ".txt"
@@ -319,9 +338,9 @@ def cmd_new(args) -> int:
         fail(f"{display(folder)} already exists; wait a minute or pick another slug")
 
     secrets = secret_values()
-    copies, taken, run_ids = [], set(), []
+    copies, taken, runs = [], set(), {}  # runs: run_id -> the [code] commits in its log
     for raw_path in args.logs:
-        src = Path(raw_path)
+        src = Path(raw_path).absolute()  # a bare run.log given from inside exp/<run_id>/ keeps its run_id
         if not src.is_file():
             fail(f"{raw_path}: not a file")
         if forbidden_name(src.name):
@@ -330,11 +349,14 @@ def cmd_new(args) -> int:
         if b"\x00" in data[:8192]:
             fail(f"{raw_path}: binary file; pass text logs only")
         origin = display(src)
-        text, note = shorten(clean(data), origin)
-        text, redacted = redact(text, secrets)
+        text, redacted = redact(clean(data), secrets)  # before the cut, which could split a key in two
+        text, note = shorten(text, origin)
         name = dest_name(src, taken)
-        if RUN_ID_RE.match(src.parent.name) and src.parent.name not in run_ids:
-            run_ids.append(src.parent.name)
+        if RUN_ID_RE.match(src.parent.name):
+            codes = runs.setdefault(src.parent.name, [])
+            for code in CODE_RE.findall(text):  # one per start; a resumed run can show more than one
+                if code not in codes:
+                    codes.append(code)
         copies.append((name, text, origin, note, redacted))
 
     (folder / "logs" if copies else folder).mkdir(parents=True)
@@ -356,7 +378,8 @@ def cmd_new(args) -> int:
         status=args.status,
         saved=dt.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
         code=code,
-        runs=", ".join(f"`{r}`" for r in run_ids) or "none",
+        runs=", ".join(f"`{r}`" + (" (code " + ", ".join(f"`{c}`" for c in codes) + ")" if codes else "")
+                       for r, codes in runs.items()) or "none",
         logs=logs_md,
     )
     (folder / "summary.md").write_text(summary, encoding="utf-8")
@@ -371,7 +394,7 @@ def cmd_new(args) -> int:
     status = check_folders([folder], todo_ok=True)
     print("Next: replace every TODO in summary.md, then run")
     print(f"  python3 scripts/save_step.py check {display(folder)}")
-    print(f"  git add {display(folder)} && git commit -m \"Step: {args.title.strip()}\"")
+    print(f"  git add {display(folder)} && git commit -m {shlex.quote('Step: ' + args.title.strip())}")
     return status
 
 
@@ -417,14 +440,15 @@ def check_folders(folders: list, todo_ok: bool = False) -> int:
                 problems.append((rel, "contains a chat prompt (<|im_start|>); logs must not dump prompts"))
             if path.name == "summary.md" and path.parent == folder and not todo_ok and TODO_RE.search(text):
                 problems.append((rel, "still has TODO lines; fill them in"))
-            if not frozen and TEST_SPLIT_RE.search(path.name) and SCORE_RE.search(text):
-                problems.append((rel, "reports test-split scores before the freeze-v1 tag"))
+            score_line = None if frozen else test_score_line(text, path.name)
+            if score_line:
+                problems.append((rel, f"reports test-split scores before the freeze-v1 tag (line {score_line})"))
             if grams is None:
                 grams, grams_note = reference_grams()
             if grams:
                 hits, first = reference_hits(text, grams)
                 if hits:
-                    problems.append((rel, f"repeats reference text ({hits} run(s) of {NGRAM} words; first at line {first[0]}: \"{first[1]}\")"))
+                    problems.append((rel, f"repeats reference text ({hits} run(s) of {NGRAM} words; first at line {first})"))
             if can_check_ignore:
                 ignored = git("check-ignore", "-q", str(path))
                 if ignored is not None and ignored.returncode == 0:

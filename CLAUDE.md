@@ -8,7 +8,7 @@ README.md (imported above) is the plan: what to build, and in which order. This 
 
 1. Find out what is done.
    - Run `git pull --rebase --autostash`.
-   - Read `git log --oneline -15` and the README timeline.
+   - Read `git log --oneline -15`, the README timeline, and the Next section of each member's newest step summary (`ls steps/`).
 2. Check the machine.
    - Run `nvidia-smi`, `df -h /opt/p10` and `tmux ls` (it lists only your own Linux user's sessions).
    - Check that the shared services answer: `curl -s 127.0.0.1:8000/v1/models` and `curl -s 127.0.0.1:8100/health`.
@@ -28,7 +28,7 @@ README.md (imported above) is the plan: what to build, and in which order. This 
 - **Virtual environments:** they live outside the repo, in `/opt/p10/venvs/audio` and `/opt/p10/venvs/llm` (uv, Python 3.12).
   - uv keeps their Python in `/opt/p10/python` (`UV_PYTHON_INSTALL_DIR`, set in both members' `~/.bashrc`), never in a home folder, which the other user cannot read. `readlink -f /opt/p10/venvs/*/bin/python` must point there.
   - A creates them. Either member may add a package after telling the other, and then updates `envs/*.txt`.
-- **Secrets:** they are in the clone's `.env` (`HF_TOKEN`, `GEMINI_API_KEY`). Never print, log or commit them. Search the clone with the Grep tool, never with `grep -r`: a recursive grep prints `.env` lines into the transcript.
+- **Secrets:** they are in the clone's `.env` (`HF_TOKEN`, `GEMINI_API_KEY`). Never print, log or commit them. Search the clone with the Grep tool, never with a recursive grep (`-r`, `-R` or `--recursive` anywhere in the command, or `rgrep`): it prints `.env` lines into the transcript.
 - **Model cache:** downloads go to one shared Hugging Face cache, `HF_HOME=/opt/p10/models/hf` (also set in `.env`), so each model is downloaded once for both users.
 - **Shared services:** both sessions use one vLLM server and one tool server, bound to 127.0.0.1.
   - A starts and restarts them, in A's own tmux session `services`. A tmux session belongs to one Linux user: B cannot see, attach to or stop it, or the processes in it.
@@ -110,44 +110,54 @@ Contracts (README, System). Change them only after telling the other member.
 
 ## Long jobs and monitoring
 
-- **Starting jobs:** start long jobs with `nohup ... > exp/<run_id>/run.log 2>&1 &` or in a named tmux window. Never run them as a foreground command, because a session restart would kill them.
+- **Starting jobs:** start long jobs with `nohup ... > exp/<run_id>/run.log 2>&1 &` or in a named tmux window with `... 2>&1 | tee exp/<run_id>/run.log`. Never run them as a foreground command, because a session restart would kill them.
+- **Logs of short commands:** run installs, downloads, data preparation, tests and evaluation as `set -o pipefail; <command> 2>&1 | tee -a exp/worklogs/<YYYYMMDD>_<A|B>_<slug>.log`, with the slug of the step they belong to (`mkdir -p exp/worklogs` first). Never write or rebuild a log by hand.
 - **Resumable runners:**
+  - log `[code] <git describe --always --dirty>` first;
   - skip utt_ids already in `outputs.jsonl`;
   - flush after every segment;
-  - log `[progress] k/N` every 50 segments and `[metrics]` at the end.
-- **Logs that can be committed:** `run.log` and the server logs get utt_ids, counts, timings, metrics and errors only, never transcripts, reference text, prompts, ConEC words or keys, because their copies go into the repo (Step summaries). Per-segment details go to `outputs.jsonl`.
+  - log `[progress] k/N` every 50 segments and `[metrics] split=<split> ...` at the end. Before the freeze, a run on `eval10` or `testB` computes no scores: its `[metrics]` line holds counts, timings and cost only.
+- **Logs that can be committed:** `run.log`, the worklogs and the server logs hold utt_ids, counts, timings, metrics and errors only. They never hold transcripts, reference text or entities, prompts, tool results, ConEC words, passages or names, or keys, because their copies go into the repo (Step summaries). Per-segment details, including tool calls and their results, go to `outputs.jsonl`.
+  - Libraries log text too: ESPnet logs every decoded hypothesis at INFO (`best hypo: ...`). Keep the root logger at WARNING, and log your own lines through a named logger, such as `logging.getLogger("p10")`, at INFO.
 - **Batch runs:** send 16–32 concurrent requests to vLLM.
 - **Watching jobs:** use the Monitor tool instead of polling:
   ```bash
   tail -F exp/<run_id>/run.log | grep --line-buffered -E "Traceback|Error|out of memory|\[metrics\]"
   ```
   `/loop 15m <check>` also works, but only while this session is open and idle.
-- **GPU and reporting:** check `nvidia-smi` before starting another GPU job. Report each finished run to the user with its headline numbers, and save it as a step (below).
+- **GPU and reporting:** check `nvidia-smi` before starting another GPU job. Report each finished run to the user with its headline numbers (for a test-split run before the freeze, only that it ran, its time and its cost), and save it as a step or as part of one (below).
 
 ## Step summaries
 
 Each finished step leaves a summary and its logs in the repo, so that the other member, later sessions and the report can see what happened without the instance's `exp/`.
 
-- **A step** is a unit of work you report to the user: a numbered task from the kickoff message, an item of today's timeline row, or a finished run (one run_id: a front-end decode, a baseline, an agent configuration, a tuning sweep). A failed or abandoned step gets one too, with status `failed` or `partial`.
+- **A step** is a unit of work you report to the user: a numbered task from the kickoff message, an item of today's timeline row, or a finished full-split run (a front-end decode, a baseline, an agent configuration). A 5-segment test, a debugging rerun and the runs of one tuning sweep are not steps of their own: they belong to the step they serve, which lists their run_ids. A failed or abandoned step gets one too, with status `failed` or `partial`.
 - **Layout:** `steps/<YYYYMMDD-HHMM>_<A|B>_<slug>/` holds `summary.md` and `logs/`. One folder per step; never edit the other member's folders.
 - **Procedure:**
-  1. Create the folder and copy the logs, for example:
+  1. Commit the step's code first, so that the Code row of `summary.md` names the commit that holds it. Then create the folder and copy the logs, for example:
      ```bash
-     python3 scripts/save_step.py new --member A --slug frontend-dev --title "OWSM front end on dev" exp/<run_id>/run.log
+     python3 scripts/save_step.py new --member A --slug frontend-dev --title "OWSM front end on dev" exp/<run_id>/run.log exp/worklogs/<YYYYMMDD>_A_frontend-dev.log
      ```
-     It copies each log into `logs/` (a file over 1 MB keeps its first 200 and last 2,000 lines), redacts keys, writes a `summary.md` template and checks the copies.
+     It copies each log into `logs/` (a file over 1 MB keeps its first 200 and last 2,000 lines), redacts keys, writes a `summary.md` template and checks the copies. The Runs row lists each run_id with the `[code]` commit from its `run.log`.
   2. Replace every TODO line in `summary.md`: what was done and why; the exact commands; headline numbers with their split and run_id; cost (wall time, GPU-hours, API dollars); problems and fixes; the next step. Inputs and outputs are named by their paths under `exp/`, `cache/` or `data/`, which stay on the instance.
-  3. Run `python3 scripts/save_step.py check steps/<step_id>`; it must end with `OK`. It fails on TODO lines, keys, a file over 1 MB or a folder over 5 MB, files that must not be committed, dumped prompts, 8-word runs of reference text, test-split scores before the freeze, and files that `.gitignore` would leave out.
-  4. Commit the folder with the step's code, or right after it, and push: `git add steps/<step_id>`.
-- **What goes in `logs/`:** run logs (`exp/<run_id>/run.log`); the output of data preparation, installs, tests and evaluation; for a step that started or restarted a service, its log from `/opt/p10/exp/services/`. Never `outputs.jsonl` or other per-segment outputs, PDFs or other ConEC files, or audio.
+  3. Run `python3 scripts/save_step.py check steps/<step_id>`; it must end with `OK`. It fails on TODO lines, keys, a file over 1 MB or a folder over 5 MB, files that must not be committed, dumped prompts, 8-word runs of reference text, scores in a test split's `[metrics]` lines before the freeze, and files that `.gitignore` would leave out. `OK` does not prove that a log is clean: the check cannot see short ConEC lookups, PDF passages, participant names or single entities, so do not copy a log that may hold them.
+  4. Commit the folder and push: `git add steps/<step_id>`.
+- **What goes in `logs/`:** run logs (`exp/<run_id>/run.log`); the step's worklogs from `exp/worklogs/` (installs, downloads, data preparation, tests and evaluation: totals only, no per-segment or per-entity lines); for a step that started or restarted a service, its log from `/opt/p10/exp/services/`. Never `outputs.jsonl` or other per-segment outputs, PDFs or other ConEC files, or audio.
 - **Before the freeze,** a step on a test split records that it ran, how long it took and what it cost, but no scores.
 
 ## Test-set discipline
 
-- Tune prompts, θ and τ on dev only.
+- Tune prompts, θ and τ on dev only. B tunes all three; A supplies the front-end confidences.
 - Before the freeze, the front end may decode the test splits, but test outputs are never scored or inspected.
-- To freeze, once both members have pushed their dev configurations, one member runs `git pull --rebase --autostash && git push origin main && git tag freeze-v1 && git push origin freeze-v1`. The other runs `git pull --rebase --autostash && git fetch --tags`, and starts test runs only when `git rev-parse freeze-v1 origin/main` prints the same hash twice.
+- To freeze, once both members have pushed their dev configurations, the member the user names runs `git pull --rebase --autostash && git push origin main && git tag freeze-v1 && git push origin freeze-v1`.
+- After the tag, new steps and results move `origin/main` past it; that is expected. Before each test run, run this in your clone, and start the run only if it prints `FROZEN` (otherwise ask the user):
+  ```bash
+  git pull --rebase --autostash && git fetch --tags && git diff --quiet freeze-v1 -- ':(top)' ':(top,exclude)steps' ':(top,exclude)results' ':(top,exclude)README.md' ':(top,exclude)CLAUDE.md' && test -z "$(git status --porcelain -- ':(top)' ':(top,exclude)steps' ':(top,exclude)results' ':(top,exclude)README.md' ':(top,exclude)CLAUDE.md')" && echo FROZEN
+  ```
+  Before the first test run, the member who runs the tool server passes this check in their clone, then restarts the server from that clone, so that it serves the frozen `asr/` and `kb/` code.
 - After the freeze, each test configuration runs once. Rerun only after a crash, and say so in the commit message.
+- Each test configuration has one owner, who starts it and saves its step: A runs `b0` and the E3 variants; B runs `b1q`, `b1f`, the default agent and the E2 and E4 variants. The default agent is also E2 (b), E3 (both) and E4 (budget 8), so it runs once per split and serves all four.
+- Before starting a test run, run `ls -d exp/*_<system>_<split>_<config>`. If it prints a folder, that configuration has already been started: do not start it again unless its `run.log` shows a crash.
 
 ## Git
 
@@ -160,4 +170,4 @@ Each finished step leaves a summary and its logs in the repo, so that the other 
 
   `results/` holds small summaries only. Logs reach the repo only as checked copies in `steps/` (Step summaries).
 - Commit under the member's own git identity. Do not add AI attribution lines, such as Co-Authored-By, to commit messages.
-- Edit README.md only for real changes to the plan or the status. It stays the single plan document.
+- Edit README.md only for real changes to the plan; progress is recorded in `steps/`. README stays the single plan document.

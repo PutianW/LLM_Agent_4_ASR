@@ -131,7 +131,7 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 
 ## Timeline
 
-The project is due on **2026-11-30 (Mon)**. Status on 2026-11-23: only the planning scripts listed under Repository exist, and implementation starts now. The work runs on the AWS instance with Claude Code (`CLAUDE.md` has the operating instructions).
+The project is due on **2026-11-30 (Mon)**. Status on 2026-11-23: only the planning scripts listed under Repository exist, and implementation starts now. From then on, progress is recorded in `steps/`, one folder per finished step. The work runs on the AWS instance with Claude Code (`CLAUDE.md` has the operating instructions).
 
 | Day | Core deliverable: done when it runs end to end and writes `results/` |
 |---|---|
@@ -198,18 +198,19 @@ The work runs in Claude Code sessions on the instance itself, because a cloud ch
 
 **One-time setup, done by a person (about 30 min):**
 1. Launch the instance and SSH in.
-2. Create one Linux user per member (`sudo adduser <name>`), so that each has their own Claude login and git identity. Create a shared folder `/opt/p10` owned by a group `p10` (setgid, mode 2775), with a `python/` subfolder.
+2. Create one Linux user per member (`sudo adduser <name>`), so that each has their own Claude login and git identity. Create a shared folder `/opt/p10` owned by a group `p10` (setgid, mode 2775), with the subfolders `data`, `cache`, `models`, `exp`, `venvs` and `python`.
    - In both users' `~/.bashrc`, set `umask 002`, `HF_HOME=/opt/p10/models/hf` and `UV_PYTHON_INSTALL_DIR=/opt/p10/python`, before anyone creates a venv.
    - Without `UV_PYTHON_INSTALL_DIR`, uv puts Python 3.12 in one user's home folder, and the other user cannot run the shared venvs.
 3. Install the tools:
    - `sudo apt-get install -y tmux git poppler-utils ffmpeg`;
    - uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`;
    - Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`.
-4. Clone the repo into your home folder. Give each user a deploy key with write access (repo → Settings → Deploy keys), so that you can push. Put `HF_TOKEN` and `GEMINI_API_KEY` in `.env` inside the clone; it is git-ignored. Create it with `install -m 600 /dev/null .env` and fill it in an editor, so that the keys stay out of the shell history.
+4. Clone the repo into your home folder, and link the shared folders inside the clone: `for d in data cache models exp; do ln -s /opt/p10/$d $d; done`. Give each user a deploy key with write access (repo → Settings → Deploy keys), so that you can push. Put `HF_TOKEN` and `GEMINI_API_KEY` in `.env` inside the clone; it is git-ignored. Create it with `install -m 600 /dev/null .env` and fill it in an editor, so that the keys stay out of the shell history.
 5. Start Claude Code.
    - The first time, run plain `claude` in the clone to log in and trust the folder, then `/exit`. To log in, press `c` to copy the login URL, open it in a laptop browser, and paste the code back.
    - Then start the working session inside tmux: `tmux new -A -s p10-<name>`, then `claude --remote-control "p10-<name>"`. If the footer shows no `/rc active`, type `/remote-control p10-<name>`.
    - Keep the default auto permission mode. Accept-edits mode would ask for approval of almost every command.
+   - If Claude Code asks whether to allow reads outside the working directories, allow them. Do not choose the option that blocks such reads: a folder that only `.claude/settings.json` adds, such as `/opt/p10`, does not count for that block, so Claude would lose `data/`, `cache/`, `models/` and `exp/`.
    - Remote Control lets you follow and steer the session from claude.ai/code or the Claude app, which is handy during the Thanksgiving runs.
    - Remote Control needs a Claude subscription login, not an API key, and the instance must stay on.
 6. Send the kickoff prompt below as the first message.
