@@ -252,3 +252,6 @@ wandb/
 *.tar.gz
 *.env
 .netrc
+
+# steps/ holds checked copies of logs, which are committed (CLAUDE.md, Step summaries)
+!/steps/**/*.log

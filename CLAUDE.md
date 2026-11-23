@@ -115,13 +115,32 @@ Contracts (README, System). Change them only after telling the other member.
   - skip utt_ids already in `outputs.jsonl`;
   - flush after every segment;
   - log `[progress] k/N` every 50 segments and `[metrics]` at the end.
+- **Logs that can be committed:** `run.log` and the server logs get utt_ids, counts, timings, metrics and errors only, never transcripts, reference text, prompts, ConEC words or keys, because their copies go into the repo (Step summaries). Per-segment details go to `outputs.jsonl`.
 - **Batch runs:** send 16–32 concurrent requests to vLLM.
 - **Watching jobs:** use the Monitor tool instead of polling:
   ```bash
   tail -F exp/<run_id>/run.log | grep --line-buffered -E "Traceback|Error|out of memory|\[metrics\]"
   ```
   `/loop 15m <check>` also works, but only while this session is open and idle.
-- **GPU and reporting:** check `nvidia-smi` before starting another GPU job. Report each finished run to the user with its headline numbers.
+- **GPU and reporting:** check `nvidia-smi` before starting another GPU job. Report each finished run to the user with its headline numbers, and save it as a step (below).
+
+## Step summaries
+
+Each finished step leaves a summary and its logs in the repo, so that the other member, later sessions and the report can see what happened without the instance's `exp/`.
+
+- **A step** is a unit of work you report to the user: a numbered task from the kickoff message, an item of today's timeline row, or a finished run (one run_id: a front-end decode, a baseline, an agent configuration, a tuning sweep). A failed or abandoned step gets one too, with status `failed` or `partial`.
+- **Layout:** `steps/<YYYYMMDD-HHMM>_<A|B>_<slug>/` holds `summary.md` and `logs/`. One folder per step; never edit the other member's folders.
+- **Procedure:**
+  1. Create the folder and copy the logs, for example:
+     ```bash
+     python3 scripts/save_step.py new --member A --slug frontend-dev --title "OWSM front end on dev" exp/<run_id>/run.log
+     ```
+     It copies each log into `logs/` (a file over 1 MB keeps its first 200 and last 2,000 lines), redacts keys, writes a `summary.md` template and checks the copies.
+  2. Replace every TODO line in `summary.md`: what was done and why; the exact commands; headline numbers with their split and run_id; cost (wall time, GPU-hours, API dollars); problems and fixes; the next step. Inputs and outputs are named by their paths under `exp/`, `cache/` or `data/`, which stay on the instance.
+  3. Run `python3 scripts/save_step.py check steps/<step_id>`; it must end with `OK`. It fails on TODO lines, keys, a file over 1 MB or a folder over 5 MB, files that must not be committed, dumped prompts, 8-word runs of reference text, test-split scores before the freeze, and files that `.gitignore` would leave out.
+  4. Commit the folder with the step's code, or right after it, and push: `git add steps/<step_id>`.
+- **What goes in `logs/`:** run logs (`exp/<run_id>/run.log`); the output of data preparation, installs, tests and evaluation; for a step that started or restarted a service, its log from `/opt/p10/exp/services/`. Never `outputs.jsonl` or other per-segment outputs, PDFs or other ConEC files, or audio.
+- **Before the freeze,** a step on a test split records that it ran, how long it took and what it cost, but no scores.
 
 ## Test-set discipline
 
@@ -139,6 +158,6 @@ Contracts (README, System). Change them only after telling the other member.
   - `.env` or API keys;
   - per-segment outputs that contain reference text.
 
-  `results/` holds small summaries only.
+  `results/` holds small summaries only. Logs reach the repo only as checked copies in `steps/` (Step summaries).
 - Commit under the member's own git identity. Do not add AI attribution lines, such as Co-Authored-By, to commit messages.
 - Edit README.md only for real changes to the plan or the status. It stays the single plan document.

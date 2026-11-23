@@ -233,6 +233,7 @@ The work runs in Claude Code sessions on the instance itself, because a cloud ch
 | `.claude/settings.json` | Shared Claude Code permissions: safe read-only commands allowed, destructive ones denied |
 | `data_prep/earnings21/e21_split_counts.py` | Reproduces the Earnings-21 splits, segments and entity filter |
 | `eval/edit_eval.py` | Reference metrics: entity accuracy, harmful-edit classification, B-WER/U-WER, McNemar, bootstrap |
+| `scripts/save_step.py` | Saves a finished step to `steps/` (a summary and checked copies of its logs) and checks it before commit |
 
 Planned folders:
 
@@ -245,8 +246,10 @@ Planned folders:
 | `configs/` | Run configurations |
 | `scripts/` | AWS job scripts |
 | `results/` | Small summaries only |
+| `steps/` | One folder per finished step: `summary.md` and copies of its logs (CLAUDE.md, Step summaries) |
 
 **Rules**
 - Never commit audio, model weights, datasets, ConEC files or API keys. `data/`, `cache/`, `models/`, `exp/` and `.env` are git-ignored.
-- Per-segment outputs and step logs go to `exp/<run_id>/`. `results/<run_id>/` holds only `config.yaml` and `metrics.json`, with no reference text.
+- Per-segment outputs and full run logs go to `exp/<run_id>/` on the instance. `results/<run_id>/` holds only `config.yaml` and `metrics.json`, with no reference text.
+- Every finished step gets `steps/<step_id>/`: a summary and copies of its logs, checked by `scripts/save_step.py` for keys, reference text and size before they are committed.
 - Tune only on dev. Run test sets only with frozen configurations.
