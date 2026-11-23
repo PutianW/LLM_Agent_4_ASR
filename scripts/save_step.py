@@ -14,8 +14,8 @@ check  Must end with OK before a step folder is committed. With no folder given,
        into a log; 8-word runs of reference text (from data/earnings21/*.jsonl and the ConEC .nlp
        files under data/earnings21/raw/); before the freeze-v1 tag, scores in a [metrics] line that
        names eval10 or testB, or in a file whose name does; files that .gitignore would leave out.
-       OK does not prove a log is clean: short ConEC lookups, PDF passages, participant names and
-       single entities are invisible to it.
+       OK does not prove a log is clean: ConEC word-list words (in lookups or prompts), PDF passages,
+       participant names and single entities are invisible to it.
 
 Standard library only, Python 3.8 or newer: it runs with the system python3 or either venv.
 It never prints a key's value.

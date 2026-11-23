@@ -83,7 +83,7 @@ The core plan uses Earnings-21 and ConEC only.
 
 ## Code to build
 
-Owners follow README "Who does what". Keep modules small, and test each one on 5 segments before running a full split.
+Owners follow README "Who does what". Keep modules small, and test each one on 5 dev segments before running a full split.
 
 | Path | Owner | Content |
 |---|---|---|
@@ -110,15 +110,15 @@ Contracts (README, System). Change them only after telling the other member.
 
 ## Long jobs and monitoring
 
-- **Starting jobs:** start long jobs with `nohup ... > exp/<run_id>/run.log 2>&1 &` or in a named tmux window with `... 2>&1 | tee exp/<run_id>/run.log`. Never run them as a foreground command, because a session restart would kill them.
+- **Starting jobs:** start long jobs with `nohup ... >> exp/<run_id>/run.log 2>&1 &` or in a named tmux window with `... 2>&1 | tee -a exp/<run_id>/run.log`, so that a resumed run appends to its log. Never run them as a foreground command, because a session restart would kill them.
 - **Logs of short commands:** run installs, downloads, data preparation, tests and evaluation as `set -o pipefail; <command> 2>&1 | tee -a exp/worklogs/<YYYYMMDD>_<A|B>_<slug>.log`, with the slug of the step they belong to (`mkdir -p exp/worklogs` first). Never write or rebuild a log by hand.
 - **Resumable runners:**
-  - log `[code] <git describe --always --dirty>` first;
+  - log `[code] <git describe --always --dirty>` first (commit and push the code before a full-split run, so that this names a commit on `origin/main`);
   - skip utt_ids already in `outputs.jsonl`;
   - flush after every segment;
   - log `[progress] k/N` every 50 segments and `[metrics] split=<split> ...` at the end. Before the freeze, a run on `eval10` or `testB` computes no scores: its `[metrics]` line holds counts, timings and cost only.
-- **Logs that can be committed:** `run.log`, the worklogs and the server logs hold utt_ids, counts, timings, metrics and errors only. They never hold transcripts, reference text or entities, prompts, tool results, ConEC words, passages or names, or keys, because their copies go into the repo (Step summaries). Per-segment details, including tool calls and their results, go to `outputs.jsonl`.
-  - Libraries log text too: ESPnet logs every decoded hypothesis at INFO (`best hypo: ...`). Keep the root logger at WARNING, and log your own lines through a named logger, such as `logging.getLogger("p10")`, at INFO.
+- **Logs that can be committed:** `run.log`, the worklogs and the server logs hold utt_ids, counts, timings, metrics, package and file names, and errors only. They never hold transcripts, reference text or entities, prompts, tool results, ConEC words, passages or names, or keys, because their copies go into the repo (Step summaries). Per-segment details, including tool calls and their results, go to `outputs.jsonl`.
+  - Libraries log text too: ESPnet logs every decoded hypothesis at INFO (`best hypo: ...`). So call `logging.basicConfig(level=logging.WARNING)`, and log your own lines through a named logger set to INFO: `log = logging.getLogger("p10"); log.setLevel(logging.INFO)`.
 - **Batch runs:** send 16–32 concurrent requests to vLLM.
 - **Watching jobs:** use the Monitor tool instead of polling:
   ```bash
@@ -134,13 +134,13 @@ Each finished step leaves a summary and its logs in the repo, so that the other 
 - **A step** is a unit of work you report to the user: a numbered task from the kickoff message, an item of today's timeline row, or a finished full-split run (a front-end decode, a baseline, an agent configuration). A 5-segment test, a debugging rerun and the runs of one tuning sweep are not steps of their own: they belong to the step they serve, which lists their run_ids. A failed or abandoned step gets one too, with status `failed` or `partial`.
 - **Layout:** `steps/<YYYYMMDD-HHMM>_<A|B>_<slug>/` holds `summary.md` and `logs/`. One folder per step; never edit the other member's folders.
 - **Procedure:**
-  1. Commit the step's code first, so that the Code row of `summary.md` names the commit that holds it. Then create the folder and copy the logs, for example:
+  1. Commit and push the step's code first, so that the Code row of `summary.md` names a commit on `origin/main` (`git pull --rebase` gives an unpushed commit a new hash). Then create the folder and copy the logs, for example:
      ```bash
      python3 scripts/save_step.py new --member A --slug frontend-dev --title "OWSM front end on dev" exp/<run_id>/run.log exp/worklogs/<YYYYMMDD>_A_frontend-dev.log
      ```
      It copies each log into `logs/` (a file over 1 MB keeps its first 200 and last 2,000 lines), redacts keys, writes a `summary.md` template and checks the copies. The Runs row lists each run_id with the `[code]` commit from its `run.log`.
   2. Replace every TODO line in `summary.md`: what was done and why; the exact commands; headline numbers with their split and run_id; cost (wall time, GPU-hours, API dollars); problems and fixes; the next step. Inputs and outputs are named by their paths under `exp/`, `cache/` or `data/`, which stay on the instance.
-  3. Run `python3 scripts/save_step.py check steps/<step_id>`; it must end with `OK`. It fails on TODO lines, keys, a file over 1 MB or a folder over 5 MB, files that must not be committed, dumped prompts, 8-word runs of reference text, scores in a test split's `[metrics]` lines before the freeze, and files that `.gitignore` would leave out. `OK` does not prove that a log is clean: the check cannot see short ConEC lookups, PDF passages, participant names or single entities, so do not copy a log that may hold them.
+  3. Run `python3 scripts/save_step.py check steps/<step_id>`; it must end with `OK`. It fails on TODO lines, keys, a file over 1 MB or a folder over 5 MB, files that must not be committed, dumped prompts, 8-word runs of reference text, scores in a test split's `[metrics]` lines before the freeze, and files that `.gitignore` would leave out. `OK` does not prove that a log is clean: the check cannot see ConEC word-list words (in lookups or prompts), PDF passages, participant names or single entities, so do not copy a log that may hold them.
   4. Commit the folder and push: `git add steps/<step_id>`.
 - **What goes in `logs/`:** run logs (`exp/<run_id>/run.log`); the step's worklogs from `exp/worklogs/` (installs, downloads, data preparation, tests and evaluation: totals only, no per-segment or per-entity lines); for a step that started or restarted a service, its log from `/opt/p10/exp/services/`. Never `outputs.jsonl` or other per-segment outputs, PDFs or other ConEC files, or audio.
 - **Before the freeze,** a step on a test split records that it ran, how long it took and what it cost, but no scores.
@@ -157,7 +157,7 @@ Each finished step leaves a summary and its logs in the repo, so that the other 
   Before the first test run, the member who runs the tool server passes this check in their clone, then restarts the server from that clone, so that it serves the frozen `asr/` and `kb/` code.
 - After the freeze, each test configuration runs once. Rerun only after a crash, and say so in the commit message.
 - Each test configuration has one owner, who starts it and saves its step: A runs `b0` and the E3 variants; B runs `b1q`, `b1f`, the default agent and the E2 and E4 variants. The default agent is also E2 (b), E3 (both) and E4 (budget 8), so it runs once per split and serves all four.
-- Before starting a test run, run `ls -d exp/*_<system>_<split>_<config>`. If it prints a folder, that configuration has already been started: do not start it again unless its `run.log` shows a crash.
+- Before starting a test run, run `ls -d exp/*_<system>_<split>_<config>`. If it prints a folder, that configuration has already been started: do not start it again unless its `run.log` ends in a crash.
 
 ## Git
 
