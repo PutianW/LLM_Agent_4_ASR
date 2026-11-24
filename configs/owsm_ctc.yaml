@@ -1,0 +1,14 @@
+# OWSM-CTC v4 front end (asr/frontend.py): h0, n-best, word times and confidences -> cache/frontend/<split>.jsonl
+model: espnet/owsm_ctc_v4_1B
+device: cuda
+dtype: float32
+lang_sym: <eng>
+task_sym: <asr>
+pad_to_s: 30.0          # the model was trained on 30 s windows: every segment is zero-padded to 30 s
+frame_shift_s: 0.08     # 16 kHz, hop 160, conv2d8 subsampling: 12.5 encoder frames per second
+nbest: 5                # distinct texts kept from the prefix beam search
+beam_size: 10           # prefix beam width (wider than nbest: several prefixes can give the same text)
+beam_topk: 10           # candidate tokens per frame
+beam_prune_logp: -10.0  # a candidate needs a frame log-probability above this
+audio_dir: data/earnings21/raw/audio
+out_dir: cache/frontend
