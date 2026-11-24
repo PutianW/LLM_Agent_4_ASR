@@ -116,7 +116,7 @@ TODO: what went wrong and how it was fixed, or "None".
 
 ## Next
 
-TODO: the next step, and anything the other member needs to know.
+TODO: the next step, and anything a later session (or the other track's session) needs to know.
 """
 
 

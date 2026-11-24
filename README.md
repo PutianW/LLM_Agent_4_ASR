@@ -113,10 +113,10 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 | ID | Question | Variants | Track |
 |---|---|---|---|
 | E1 | Main result | B0, B1-Q, B1-F and the agent on Eval-10. If time allows, also on Test-B and on LibriSpeech, where B1-Q and the agent also run without a list. | A+B |
-| E2 | Agentic flow | (a) Fixed pipeline: for the 3 lowest-confidence spans, run `lookup_terms`, `search_docs` (span text) and `listen_span` (hints: top-5 lookups); once per segment, run `listen_full` and `redecode_with_hints` (hints: top-10 lookups); then one LLM decision, verified only by the harness's CTC check. (b) ReAct: the agent picks tools step by step (default). (c) Plan → act → verify. (d) Proposer + critic: a second LLM pass must approve each edit. | B |
+| E2 | Agentic flow | (a) Fixed pipeline: for the 3 lowest-confidence spans, run `lookup_terms`, `search_docs` (span text) and `listen_span` (hints: top-5 lookups); once per segment, run `listen_full` and, if it is built, `redecode_with_hints` (hints: top-10 lookups); then one LLM decision, verified only by the harness's CTC check. (b) ReAct: the agent picks tools step by step (default). (c) Plan → act → verify. (d) Proposer + critic: a second LLM pass must approve each edit. | B |
 | E3 | Tools | No tools (agent prompt and full harness, zero tools); ASR tools only; knowledge tools only; both (default); plus leaving out one tool at a time | A |
 | E4 | Harness | Remove one piece at a time: the output contract (the agent then returns a full sentence, aligned to h0 with `edit_eval.lev_align`), the evidence rule, the CTC check. Also tool budget 8 (default) vs 16. | B |
-| E5 | Error analysis | Hand-label at least 100 edits and abstentions: missed error, wrong location, no correct candidate, wrong choice, over-trusting Whisper, injected distractor, loop or format failure | A+B |
+| E5 | Error analysis | Hand-label at least 50 edits and abstentions (100 if time): missed error, wrong location, no correct candidate, wrong choice, over-trusting Whisper, injected distractor, loop or format failure | A+B |
 
 ## Metrics
 
@@ -247,6 +247,8 @@ Planned folders:
 | `configs/` | Run configurations |
 | `scripts/` | AWS job scripts |
 | `results/` | Small summaries only |
+| `analysis/` | Statistics, tables and figures, written after the freeze |
+| `report/` | Report and poster |
 | `steps/` | One folder per finished step: `summary.md` and copies of its logs (CLAUDE.md, Step summaries) |
 
 **Rules**

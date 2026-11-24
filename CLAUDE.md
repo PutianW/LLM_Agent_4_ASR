@@ -18,7 +18,8 @@ README.md (imported above) is the plan: what to build, and in which order. This 
    - anything that needs sudo or a new secret;
    - deleting data;
    - spending beyond the README budget;
-   - changing the plan.
+   - changing the plan;
+   - the first Gemini API call of a session, unless the user has said in this session that Gemini billing is on (the free tier may use what it is sent, and ConEC has no license).
 
    Do not ask about routine coding or running steps.
 
@@ -37,6 +38,7 @@ README.md (imported above) is the plan: what to build, and in which order. This 
   - Check them with the two `curl` commands above and `tail -n 50 /opt/p10/exp/services/*.log`.
   - Start a copy only when both ports are free (`ss -ltn | grep -E ':(8000|8100) '` prints nothing) and `nvidia-smi` shows no leftover server.
   - The tool server runs the `asr/` and `kb/` code of the clone it was started from: after a change to either is pushed, pull in that clone and restart the server.
+  - Before restarting a service, look for runs in flight (`tmux ls`, the newest `exp/*/run.log` files). Restart under a running run only if its runner retries (Resumable runners), and during a test run restart only a service that is down.
   - **Tool server**, port 8100 (`asr/server.py`, FastAPI). It loads OWSM-CTC, Whisper and the RAG index once. On a 24 GB GPU, start it before vLLM; on the 48 GB GPU the order does not matter.
   - **vLLM**, port 8000:
     ```bash
@@ -93,7 +95,8 @@ Tracks follow README "Who does what". Keep modules small, and test each one on 5
 | `kb/lookup.py`, `kb/rag.py` | B | `lookup_terms`; `search_docs`, with one RAG index per call built from its PDF text and participant names |
 | `agent/` | B | Prompts, the ReAct loop over vLLM's OpenAI-compatible API, flow (a), and the harness |
 | `baselines/` | B | B0 (copies h0), B1-Q (vLLM), B1-F (Gemini via `google-genai`) |
-| `eval/metrics.py`, `eval/stats.py` | B | Normalization, entity accuracy, WER, harm, bootstrap by call, McNemar; start from `eval/edit_eval.py` |
+| `eval/metrics.py` | B | Normalization, entity accuracy, WER, harm; start from `eval/edit_eval.py` |
+| `analysis/` | B | Written after the freeze: `analysis/stats.py` (bootstrap by call, McNemar), tables and figures. The FROZEN check skips it (Test-set discipline). |
 | `scripts/run.py` | A+B | One entry point: `--system b0\|b1q\|b1f\|agent --split dev\|eval10\|testB --config configs/<name>.yaml` |
 
 Contracts (README, System). A change to one goes into the same commit as the changes to every module that uses it.
@@ -104,19 +107,20 @@ Contracts (README, System). A change to one goes into the same commit as the cha
   - A segment gets at most 3 edits, or abstains.
 - **Tools:** `POST 127.0.0.1:8100/tool/<name>` with JSON arguments returns `{ok, result, latency_s, gpu_s, cache_hit}`.
 - **Run outputs:**
-  - `exp/<run_id>/outputs.jsonl`: one record per segment, with utt_id, final hypothesis, edits, abstain, tool calls, tokens and latency. An agent record also lists every edit the agent proposed, with the result of the evidence rule and of the CTC check, so that E4's variants without them are scored from the default run.
+  - `exp/<run_id>/outputs.jsonl`: one record per segment, with utt_id, final hypothesis, edits, abstain, tool calls, tokens and latency. An agent record also lists every edit the agent proposed, with its evidence-rule result and its CTC-check Δ; both are computed for every proposed edit (one failing never skips the other), so that τ can be tuned and E4's variants without them scored from the default run.
   - `exp/<run_id>/run.log`.
   - `results/<run_id>/config.yaml` and `results/<run_id>/metrics.json`.
   - `run_id` = `<YYYYMMDD-HHMM>_<system>_<split>_<config>`.
 
 ## Long jobs and monitoring
 
-- **Starting jobs:** start long jobs with `nohup ... >> exp/<run_id>/run.log 2>&1 &` or in a named tmux window with `... 2>&1 | tee -a exp/<run_id>/run.log`, so that a resumed run appends to its log. Never run them as a foreground command, because a session restart would kill them.
+- **Starting jobs:** start long jobs in a named tmux window with `... 2>&1 | tee -a exp/<run_id>/run.log`, or with `nohup ... >> exp/<run_id>/run.log 2>&1 &` in an ordinary Bash call that returns at once, so that a resumed run appends to its log. Never start one as a foreground command or as a Claude Code background task: not with the Bash tool's `run_in_background`, not as a foreground command left to move to the background at its timeout, and not as a background command of a subagent. Claude Code stops its background tasks, with their `nohup` and `setsid` children, when it exits, when the subagent that started them ends, and under memory pressure once the session has been idle for 30 minutes; a tmux window survives all three.
 - **Logs of short commands:** run installs, downloads, data preparation, tests and evaluation as `set -o pipefail; <command> 2>&1 | tee -a exp/worklogs/<YYYYMMDD>_<A|B>_<slug>.log`, with the slug of the step they belong to (`mkdir -p exp/worklogs` first). Never write or rebuild a log by hand.
 - **Resumable runners:**
   - log `[code] <git describe --always --dirty>` first (commit and push the code before a full-split run, so that this names a commit on `origin/main`);
   - skip utt_ids already in `outputs.jsonl`;
   - flush after every segment;
+  - treat a failed call to vLLM, the tool server or the Gemini API (connection refused, timeout, HTTP 5xx, 402 or 429) as an outage, not as the segment's outcome: retry with backoff for up to 10 minutes (a tool-server restart takes a minute or more), never cache the failed call, then exit non-zero without writing that segment's record, so that resuming redoes it. A tool's own `ok: false` answer and an invalid LLM reply are outcomes and are recorded as usual. Count the retries in the `[metrics]` line. A run that stops this way has crashed (Test-set discipline);
   - log `[progress] k/N` every 50 segments and `[metrics] split=<split> ...` at the end. Before the freeze, a run on `eval10` or `testB` computes no scores: its `[metrics]` line holds counts, timings and cost only.
 - **Logs that can be committed:** `run.log`, the worklogs and the server logs hold utt_ids, counts, timings, metrics, package and file names, and errors only. They never hold transcripts, reference text or entities, prompts, tool results, ConEC words, passages or names, or keys, because their copies go into the repo (Step summaries). Per-segment details, including tool calls and their results, go to `outputs.jsonl`.
   - Libraries log text too: ESPnet logs every decoded hypothesis at INFO (`best hypo: ...`). So call `logging.basicConfig(level=logging.WARNING)`, and log your own lines through a named logger set to INFO: `log = logging.getLogger("p10"); log.setLevel(logging.INFO)`.
@@ -151,11 +155,13 @@ Each finished step leaves a summary and its logs in the repo, so that later sess
 - Tune prompts, θ and τ on dev only.
 - Before the freeze, the front end may decode the test splits, but test outputs are never scored or inspected.
 - Freeze when the user says so, once the dev configurations are pushed: `git pull --rebase --autostash && git push origin main && git tag freeze-v1 && git push origin freeze-v1`.
-- After the tag, new steps and results move `origin/main` past it; that is expected. Before each test run, run this in your clone, and start the run only if it prints `FROZEN` (otherwise ask the user):
+- After the tag, new steps and results move `origin/main` past it; that is expected. Before each test run (a start or a resume), run this in your clone, and start the run only if it prints `FROZEN` (otherwise ask the user):
   ```bash
-  git pull --rebase --autostash && git fetch --tags && git diff --quiet freeze-v1 -- ':(top)' ':(top,exclude)steps' ':(top,exclude)results' ':(top,exclude)README.md' ':(top,exclude)CLAUDE.md' && test -z "$(git status --porcelain -- ':(top)' ':(top,exclude)steps' ':(top,exclude)results' ':(top,exclude)README.md' ':(top,exclude)CLAUDE.md')" && echo FROZEN
+  p=(':(top)' ':(top,exclude)steps' ':(top,exclude)results' ':(top,exclude)analysis' ':(top,exclude)report' ':(top,exclude)README.md' ':(top,exclude)CLAUDE.md'); git pull --rebase --autostash && git fetch --tags && git diff --quiet freeze-v1 -- "${p[@]}" && test -z "$(git status --porcelain -- "${p[@]}")" && echo FROZEN
   ```
+  It skips only `steps/`, `results/`, `analysis/`, `report/`, README.md and CLAUDE.md, which cannot change a run's outputs. Any other new or changed file, committed or not, fails it: after the freeze, put statistics, table and figure code in `analysis/` and the report in `report/`, and ask the user before changing anything else.
   Before the first test run, pass this check in the clone the tool server runs from, then restart the server from that clone, so that it serves the frozen `asr/` and `kb/` code.
+- Before the first test run on a split, check that the split's front-end decode in `cache/frontend/` came from the frozen front end: take the `[code]` commit from that decode's `run.log` (a missing or `-dirty` one counts as changed) and run `git diff --stat <commit> freeze-v1 -- asr/ data_prep/ configs/`. If a file the front end uses has changed, move the old decode aside (do not delete it) and decode the split again from the frozen code before any test run reads it. This is decoding, not scoring.
 - After the freeze, each test configuration runs once. Rerun only after a crash, and say so in the commit message.
 - The default agent is also E2 (b), E3 (both) and E4 (budget 8), so it runs once per split and serves all four. E4's variants without the evidence rule and without the CTC check are scored from its outputs (Run outputs, above).
 - Before starting a test run, run `ls -d exp/*_<system>_<split>_<config>`. If it prints a folder, that configuration has already been started: do not start it again unless its `run.log` ends in a crash.
