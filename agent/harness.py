@@ -4,21 +4,28 @@ Both checks are computed for every edit the agent proposes, whatever the other o
 that tau can be tuned and E4's variants without the evidence rule or without the CTC check can be scored from one
 run's logged edits. An edit is kept when it passes the checks that the configuration switches on.
 
-Evidence rule: every word an edit brings in (compared lower-case, letters and digits only) must appear in the n-best
-alternatives or in a tool result obtained for this segment: a listen/redecode transcript, a lookup_terms entry or a
-search_docs passage. A call's own hint words are not evidence from that call. verify results are not evidence.
+Evidence rule (words compared lower-case, letters and digits only):
+- every word an edit brings in must appear in a tool result obtained for this segment (a listen/redecode transcript,
+  a lookup_terms entry, a search_docs passage) or where an n-best alternative differs from h0: words that h0 already
+  has elsewhere, or that an alternative shares with h0, are no evidence;
+- an edit that brings in no new word (it shortens, deletes or reorders) must be matched at its position: an n-best
+  alternative or a listen/redecode transcript, aligned to h0, must have exactly the replacement there;
+- a call's own hint words are not evidence from that call; verify results are not evidence.
 CTC check: verify's delta (CTC log-likelihood of the edited sentence minus that of h0) must be at least tau.
 """
 from agent.prompts import simple
 from agent.schema import apply, changed_words, validate
+from eval.edit_eval import lev_align
 
-EVIDENCE_TOOLS = ('listen_full', 'listen_span', 'redecode_with_hints', 'lookup_terms', 'search_docs')
+TRANSCRIPT_TOOLS = ('listen_full', 'listen_span', 'redecode_with_hints')
+EVIDENCE_TOOLS = TRANSCRIPT_TOOLS + ('lookup_terms', 'search_docs')
+SPAN_CONTEXT = 3  # h0 words on each side of a listen_span span, when the result does not say what it covered
 
 
 def texts_of(name, result):
     if not isinstance(result, dict):
         return []
-    if name in ('listen_full', 'listen_span', 'redecode_with_hints'):
+    if name in TRANSCRIPT_TOOLS:
         return [result.get('text') or '']
     if name == 'lookup_terms':
         return [t.get('term', '') for t in result.get('terms', [])]
@@ -27,26 +34,100 @@ def texts_of(name, result):
     return []
 
 
+def _words(text):
+    """A source's words: punctuation-only tokens are not words."""
+    return [w for w in (simple(x) for x in str(text).split()) if w]
+
+
+def _h0_content(words):
+    """h0's content words with their h0 indices: punctuation-only words are not aligned at all (a placeholder for
+    them could be substituted for a real word, and an alignment tie would then misplace a span)."""
+    return [(i, w) for i, w in enumerate(simple(x) for x in words) if w]
+
+
+class Source:
+    """One piece of evidence: its words, its hint words, and for a transcript its alignment to h0's content words in
+    the window of h0 words [lo, hi) that its audio covered (all of h0 for a whole-segment transcript)."""
+
+    def __init__(self, name, vocab, hints=(), h0=None, words=None, lo=0, hi=None):
+        self.name, self.vocab, self.hints = name, set(vocab), set(hints)
+        self.ops, self.words, self.lo, self.hi = None, words, lo, hi
+        if h0 is not None and words is not None:
+            self.win = [i for i, _ in h0 if lo <= i < hi]
+            self.ops, _ = lev_align([w for i, w in h0 if lo <= i < hi], words)
+
+    def at(self, ws, we):
+        """The source's words aligned to h0's span [ws, we), or None when the source does not cover the span. Words
+        inserted strictly inside the span belong to it, and for an insertion those inserted at that point."""
+        import bisect
+        if self.ops is None or ws < self.lo or we > self.hi:
+            return None
+        a, b = bisect.bisect_left(self.win, ws), bisect.bisect_left(self.win, we)
+        out, k = [], 0
+        for op, i, j in self.ops:
+            if op in ('C', 'S'):
+                if a <= i < b:
+                    out.append(self.words[j])
+                k = i + 1
+            elif op == 'D':
+                k = i + 1
+            elif a < k < b or a == b == k:
+                out.append(self.words[j])
+        return out
+
+
 def evidence_sources(rec, tool_log):
-    """[(source name, set of words, hint words)] for one segment."""
-    srcs = [('nbest', {simple(w) for w in alt['text'].split()}, set()) for alt in rec['nbest']]
+    """The segment's evidence: n-best alternatives (only where they differ from h0) and the tools' results."""
+    h0 = _h0_content(rec['words'])
+    n = len(rec['words'])
+    content = [w for _, w in h0]
+    srcs = []
+    for alt in rec['nbest']:
+        words = _words(alt['text'])
+        if words == content:
+            continue
+        ops, _ = lev_align(content, words)
+        differing = {words[j] for op, _, j in ops if op in ('S', 'I')}
+        srcs.append(Source('nbest', differing, h0=h0, words=words, lo=0, hi=n))
     for call in tool_log:
         if not call.get('ok') or call['name'] not in EVIDENCE_TOOLS:
             continue
-        hints = {simple(w) for w in (call.get('args') or {}).get('hints') or [] for w in str(w).split()}
-        for text in texts_of(call['name'], call.get('result')):
-            srcs.append((call['name'], {simple(w) for w in str(text).split()}, hints))
+        args, res = call.get('args') or {}, call.get('result') or {}
+        hints = {w for h in args.get('hints') or [] for w in _words(h)}
+        if call['name'] in TRANSCRIPT_TOOLS:
+            words = _words(res.get('text') or '')
+            lo, hi = 0, n
+            if call['name'] == 'listen_span':
+                if isinstance(res.get('covers'), list) and len(res['covers']) == 2:
+                    lo, hi = int(res['covers'][0]), int(res['covers'][1])
+                else:
+                    lo = int(args.get('w_start', 0)) - SPAN_CONTEXT
+                    hi = int(args.get('w_end', 0)) + SPAN_CONTEXT
+                lo, hi = max(0, min(lo, n)), max(0, min(hi, n))
+            srcs.append(Source(call['name'], words, hints, h0=h0, words=words, lo=lo, hi=hi))
+        else:
+            for text in texts_of(call['name'], res):
+                srcs.append(Source(call['name'], _words(text), hints))
     return srcs
 
 
 def check_evidence(words, edit, srcs):
-    """(passes, [(word, first source that has it)])."""
+    """(passes, [(word or 'position', first source that supports it)])."""
     found = []
-    for w in changed_words(words, edit):
-        src = next((name for name, vocab, hints in srcs if w in vocab and w not in hints), None)
+    new = changed_words(words, edit)
+    for w in new:
+        src = next((s.name for s in srcs if w in s.vocab and w not in s.hints), None)
         if src is None:
             return False, found + [(w, None)]
         found.append((w, src))
+    rep = _words(edit['replacement'])
+    span_len = sum(1 for w in words[edit['w_start']:edit['w_end']] if simple(w))
+    if not new or len(rep) < span_len:  # shortens, deletes or brings in nothing new
+        src = next((s.name for s in srcs if not (set(rep) & s.hints) and s.at(edit['w_start'], edit['w_end']) == rep),
+                   None)
+        if src is None:
+            return False, found + [('position', None)]
+        found.append(('position', src))
     return True, found
 
 

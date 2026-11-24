@@ -87,6 +87,44 @@ class Harness(unittest.TestCase):
         self.assertTrue(proposed[0]['evidence_ok'])
         self.assertEqual(len(kept), 1)
 
+    def test_shortening_and_deletion_need_evidence_at_their_position(self):
+        # gap 1: an edit that brings in no new word used to pass without any evidence
+        verify, _ = self.verify_with(1.0)
+        rec = {'words': "Jack O'Rour , President and CEO".split(),
+               'nbest': [{'text': "Jack O'Rour , President and CEO"}, {'text': "Jack O'Rourke , President and CEO"}]}
+        shorten = {'abstain': False, 'edits': [{'w_start': 0, 'w_end': 2, 'replacement': 'Jack'}]}
+        delete = {'abstain': False, 'edits': [{'w_start': 4, 'w_end': 5, 'replacement': ''}]}
+        for ans in (shorten, delete):
+            _, kept, proposed, _ = harness.decide(rec, ans, [], verify, {'tau': 0.0})
+            self.assertFalse(proposed[0]['evidence_ok'])
+            self.assertEqual(kept, [])
+        # a transcript that has the shortened / deleted text at that position supports it
+        log = [{'name': 'listen_full', 'args': {}, 'ok': True, 'result': {'text': 'Jack, President CEO'}}]
+        for ans in (shorten, delete):
+            _, kept, proposed, _ = harness.decide(rec, ans, log, verify, {'tau': 0.0})
+            self.assertTrue(proposed[0]['evidence_ok'])
+            self.assertEqual(proposed[0]['evidence_words'], [('position', 'listen_full')])
+        # a listen_span result is aligned to the h0 words its audio covered
+        span_log = [{'name': 'listen_span', 'args': {'w_start': 0, 'w_end': 2}, 'ok': True,
+                     'result': {'text': 'Jack, President', 'covers': [0, 4]}}]
+        _, kept, _, _ = harness.decide(rec, shorten, span_log, verify, {'tau': 0.0})
+        self.assertEqual(len(kept), 1)
+
+    def test_h0_words_in_the_nbest_are_no_evidence(self):
+        # gap 2: the n-best list holds h0 itself, so any word of h0 used to count as evidence
+        verify, _ = self.verify_with(1.0)
+        rec = {'words': 'Thank you Quint Freeland and Mosaic'.split(),
+               'nbest': [{'text': 'Thank you Quint Freeland and Mosaic'},
+                         {'text': 'Thank you Clint Freeland and Mosaic'}]}
+        to_mosaic = {'abstain': False, 'edits': [{'w_start': 2, 'w_end': 3, 'replacement': 'Mosaic'}]}
+        _, kept, proposed, _ = harness.decide(rec, to_mosaic, [], verify, {'tau': 0.0})
+        self.assertFalse(proposed[0]['evidence_ok'])      # "Mosaic" is only h0's own word
+        self.assertEqual(kept, [])
+        to_clint = {'abstain': False, 'edits': [{'w_start': 2, 'w_end': 3, 'replacement': 'Clint'}]}
+        _, kept, proposed, _ = harness.decide(rec, to_clint, [], verify, {'tau': 0.0})
+        self.assertTrue(proposed[0]['evidence_ok'])       # where the alternative differs from h0
+        self.assertEqual(proposed[0]['evidence_words'], [('clint', 'nbest')])
+
     def test_ctc_check_and_switches(self):
         verify, _ = self.verify_with(-2.0)
         ans = {'abstain': False, 'edits': [{'w_start': 5, 'w_end': 6, 'replacement': 'Clint'}]}

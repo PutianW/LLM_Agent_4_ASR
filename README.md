@@ -63,7 +63,7 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 
 **Harness** (deterministic code around the LLM):
 - **Output contract:** when the agent stops calling tools, a final call with vLLM structured outputs (a JSON schema) returns at most 3 edits, or abstains. Invalid output gets one repair attempt, then the agent abstains.
-- **Evidence rule:** an edit is kept only if its new text appears in the 5-best list or in a tool result obtained for this segment. A hinted call's output is not evidence for its own hint words.
+- **Evidence rule:** an edit is kept only if every word it brings in appears in a tool result obtained for this segment or where a 5-best alternative differs from h0 (words that h0 already has are no evidence), and an edit that shortens or deletes is matched at its position by a 5-best alternative or a listen/redecode transcript aligned to h0. A hinted call's output is not evidence for its own hint words.
 - **Acoustic check:** an edit is kept only if Δ ≥ τ. τ is tuned on dev.
 - **Loop control:** at most 8 tool calls per segment. Repeated calls are served from cache.
 
