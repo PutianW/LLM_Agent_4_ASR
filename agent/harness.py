@@ -87,7 +87,7 @@ def evidence_sources(rec, tool_log):
         if words == content:
             continue
         ops, _ = lev_align(content, words)
-        differing = {words[j] for op, _, j in ops if op in ('S', 'I')}
+        differing = {words[j] for op, _, j in ops if op in ('S', 'I')} - set(content)  # h0's own words are no evidence
         srcs.append(Source('nbest', differing, h0=h0, words=words, lo=0, hi=n))
     for call in tool_log:
         if not call.get('ok') or call['name'] not in EVIDENCE_TOOLS:
@@ -114,20 +114,29 @@ def evidence_sources(rec, tool_log):
     return srcs
 
 
+def hinted(w, hints):
+    """True when w is one of the hints or a near copy: Whisper may respell or re-inflect a hint it was primed
+    with, so the same word with a shared stem of 4 or more letters counts as the hint."""
+    for h in hints:
+        if w == h or (min(len(w), len(h)) >= 4 and (w.startswith(h) or h.startswith(w))):
+            return True
+    return False
+
+
 def check_evidence(words, edit, srcs):
     """(passes, [(word or 'position', first source that supports it)])."""
     found = []
     new = changed_words(words, edit)
     for w in new:
-        src = next((s.name for s in srcs if w in s.vocab and w not in s.hints), None)
+        src = next((s.name for s in srcs if w in s.vocab and not hinted(w, s.hints)), None)
         if src is None:
             return False, found + [(w, None)]
         found.append((w, src))
     rep = _words(edit['replacement'])
     span_len = sum(1 for w in words[edit['w_start']:edit['w_end']] if simple(w))
     if not new or len(rep) < span_len:  # shortens, deletes or brings in nothing new
-        src = next((s.name for s in srcs if not (set(rep) & s.hints) and s.at(edit['w_start'], edit['w_end']) == rep),
-                   None)
+        src = next((s.name for s in srcs if not any(hinted(w, s.hints) for w in rep)
+                    and s.at(edit['w_start'], edit['w_end']) == rep), None)
         if src is None:
             return False, found + [('position', None)]
         found.append(('position', src))

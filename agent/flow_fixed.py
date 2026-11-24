@@ -89,10 +89,17 @@ def run_segment(rec, llm, tools, cfg):
         raw = resp.choices[0].message.content or ''
         try:
             answer = json.loads(raw)
-            _, problems = validate(answer, len(words), words)
         except ValueError:
-            answer, problems = None, ['the answer is not JSON']
-        if answer is not None and not problems:
+            answer = None
+        if not isinstance(answer, dict):
+            answer, problems = None, ['the answer is not a JSON object']
+        else:
+            _, problems = validate(answer, len(words), words)
+        fatal = [x for x in problems if 'changes nothing' not in x]  # a no-op edit is dropped, not an invalid answer
+        if answer is not None and not fatal:
+            break
+        if attempt == 1:  # README: invalid output gets one repair attempt, then the agent abstains
+            answer = None
             break
         if attempt == 0:
             msgs += [{'role': 'assistant', 'content': raw},

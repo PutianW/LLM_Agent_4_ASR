@@ -8,6 +8,9 @@ edits that the setting keeps to h0.
 Usage (dev only before the freeze; scripts/run.py's rule applies: never score eval10 or testB before freeze-v1):
   python -I eval/rescore.py exp/<run_id> --tau -10 [--no-evidence-rule] [--no-ctc-check]
   python -I eval/rescore.py exp/<run_id> --sweep-tau -30 5 1      # a table of tau values
+  ... --recheck-evidence   recompute each edit's evidence-rule result with the current agent/harness.py, from the run's
+                           own logged tool results and the front-end record (runs made before a harness fix become
+                           comparable with later ones; verify's delta is the run's own)
 Prints scores only (no text).
 """
 import argparse
@@ -18,9 +21,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from agent.harness import check_evidence, evidence_sources  # noqa: E402
 from agent.schema import apply  # noqa: E402
 from eval import metrics as M  # noqa: E402
 from scripts.runlib import ROOT, TEST_SPLITS, manifest, read_jsonl  # noqa: E402
+
+
+def recheck(outputs, fe):
+    """The outputs with each proposed edit's evidence_ok recomputed by the current harness."""
+    out = []
+    for o in outputs:
+        rec = fe[o['utt_id']]
+        srcs = evidence_sources(rec, o.get('tool_calls') or [])
+        props = [{**p, 'evidence_ok': check_evidence(rec['words'], p, srcs)[0]} for p in o.get('proposed', [])]
+        out.append({**o, 'proposed': props})
+    return out
 
 
 def rebuilt(outputs, evidence_rule=True, ctc_check=True, tau=0.0):
@@ -42,6 +57,7 @@ def main():
     ap.add_argument('--no-evidence-rule', action='store_true')
     ap.add_argument('--no-ctc-check', action='store_true')
     ap.add_argument('--sweep-tau', nargs=3, type=float, metavar=('LO', 'HI', 'STEP'))
+    ap.add_argument('--recheck-evidence', action='store_true')
     args = ap.parse_args()
     run_dir = Path(args.run_dir)
     split = run_dir.name.split('_')[2]
@@ -51,6 +67,9 @@ def main():
         print(f'{split} is a test split and freeze-v1 does not exist: no scores before the freeze', file=sys.stderr)
         return 2
     outputs = read_jsonl(run_dir / 'outputs.jsonl')
+    if args.recheck_evidence:
+        fe = {r['utt_id']: r for r in read_jsonl(ROOT / 'cache' / 'frontend' / f'{split}.jsonl')}
+        outputs = recheck(outputs, fe)
     segs = [g for g in manifest(split) if g['utt_id'] in {o['utt_id'] for o in outputs}]
     taus = [args.tau]
     if args.sweep_tau:

@@ -150,6 +150,25 @@ class Harness(unittest.TestCase):
         _, kept, proposed, _ = harness.decide(self.rec, ans, log, verify, {'tau': 0.0})
         self.assertFalse(proposed[0]['evidence_ok'])
 
+    def test_nbest_word_that_h0_has_elsewhere_is_no_evidence(self):
+        verify, _ = self.verify_with(1.0)
+        rec = {'words': 'Thank you Quint Freeland and Clint'.split(),
+               'nbest': [{'text': 'Thank you Clint Freeland and Clint'}]}
+        ans = {'abstain': False, 'edits': [{'w_start': 2, 'w_end': 3, 'replacement': 'Clint'}]}
+        _, kept, proposed, _ = harness.decide(rec, ans, [], verify, {'tau': 0.0})
+        self.assertFalse(proposed[0]['evidence_ok'])
+
+    def test_near_copy_of_a_hint_is_no_evidence(self):
+        self.assertTrue(harness.hinted('gagnons', {'gagnon'}))
+        self.assertTrue(harness.hinted('gagnon', {'gagnon'}))
+        self.assertFalse(harness.hinted('gag', {'gagnon'}))
+        verify, _ = self.verify_with(1.0)
+        rec = {'words': 'thanks Laura Gannon'.split(), 'nbest': [{'text': 'thanks Laura Gannon'}]}
+        log = [{'name': 'listen_full', 'args': {'hints': ['Gagnon']}, 'ok': True, 'result': {'text': "thanks Laura Gagnon's"}}]
+        ans = {'abstain': False, 'edits': [{'w_start': 2, 'w_end': 3, 'replacement': "Gagnon's"}]}
+        _, kept, proposed, _ = harness.decide(rec, ans, log, verify, {'tau': 0.0})
+        self.assertFalse(proposed[0]['evidence_ok'])
+
     def test_ctc_check_and_switches(self):
         verify, _ = self.verify_with(-2.0)
         ans = {'abstain': False, 'edits': [{'w_start': 5, 'w_end': 6, 'replacement': 'Clint'}]}
@@ -157,6 +176,51 @@ class Harness(unittest.TestCase):
         self.assertEqual((proposed[0]['evidence_ok'], proposed[0]['ctc_ok'], kept), (True, False, []))
         _, kept, _, _ = harness.decide(self.rec, ans, [], verify, {'tau': 0.0, 'ctc_check': False})
         self.assertEqual(len(kept), 1)
+
+
+class _Msg:
+    def __init__(self, content):
+        self.content, self.tool_calls = content, None
+
+
+class _Resp:
+    def __init__(self, content):
+        self.choices = [type('C', (), {'message': _Msg(content)})()]
+        self.usage = None
+
+
+class _FakeLLM:
+    def __init__(self, answers):
+        self.answers, self.calls = list(answers), 0
+
+    def chat(self, **kw):
+        self.calls += 1
+        return _Resp(self.answers.pop(0))
+
+
+class _NoTools:
+    def call(self, name, uid, args):
+        return {'ok': True, 'result': {'delta': 1.0}}
+
+
+class Loop(unittest.TestCase):
+    rec = {'utt_id': 'x_0000', 'call': 'x', 'h0': ' '.join(WORDS), 'words': WORDS, 'word_conf': [0.9] * 9,
+           'nbest': [{'text': ' '.join(WORDS)}]}
+    cfg = {'tools': [], 'budget': 8, 'theta': 0.5, 'tau': 0.0}
+
+    def test_non_object_json_abstains_without_crashing(self):
+        from agent.react import run_segment
+        llm = _FakeLLM(['[]', '"no"'])
+        out = run_segment(self.rec, llm, _NoTools(), self.cfg)
+        self.assertTrue(out['abstain'])
+        self.assertEqual(llm.calls, 2)   # one repair attempt
+
+    def test_still_invalid_after_repair_abstains(self):
+        from agent.react import run_segment
+        bad = '{"abstain": false, "edits": [{"w_start": 5, "w_end": 6, "replacement": "Clint"}, {"w_start": 5, "w_end": 7, "replacement": "x"}]}'
+        out = run_segment(self.rec, _FakeLLM([bad, bad]), _NoTools(), self.cfg)
+        self.assertTrue(out['abstain'])
+        self.assertEqual(out['edits'], [])
 
 
 class Prompts(unittest.TestCase):
