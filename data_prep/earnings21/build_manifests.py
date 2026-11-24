@@ -23,7 +23,9 @@ The final segmentation rule (README, Data):
 1. Sentences end after a token whose punctuation is . ? or ! and at a speaker change (e21_split_counts.py's rule).
 2. ConEC gives no time to any token that carries punctuation, nor to some others: 32% of all tokens, and 43% of
    sentences start with an untimed token. align_untimed.py aligns those tokens with OWSM-CTC, pinned to the timed
-   tokens around them (data/earnings21/align/<call>.json); their aligned times are used like ConEC's. The few left
+   tokens around them (data/earnings21/align/<call>.json); their aligned times are used like ConEC's, starting
+   0.15 s before the CTC spike (a spike lags the word's onset; on dev, segments whose first word had an aligned
+   time lost that word 11 times as often as those whose first word ConEC timed). The few left
    without a time (tags such as <inaudible>) are estimated between their neighbours, with a generous duration per
    token (about the 90th percentile of the timed ones); time left over goes to the likely pauses (a speaker change
    first, then a sentence end, then other punctuation). ConEC's end time of a token without a start time is kept.
@@ -63,6 +65,7 @@ PREROLL = 0.1
 LEAD = 0.5          # longest pause kept before a unit's first token
 TAIL_PAUSE = 1.2    # longest pause kept after a unit's last token
 MAX_MERGE_GAP = 3.0  # units further apart than this are not merged
+ALIGN_LEAD = 0.15   # an aligned token starts this much before its CTC spike, which lags the word's onset
 TRIM_MARGIN = 0.5   # a long unit is trimmed only if its words end this long before the limit
 MIN_PIECE = 3.0     # shortest piece a split may leave
 
@@ -108,9 +111,9 @@ def estimate_times(rows, audio_len, aligned=None):
     for k, (a_s, a_e) in (aligned or {}).items():
         if ts[k] is None:
             if te[k] is not None:  # ConEC knows its end: keep it
-                ts[k] = min(a_s, te[k] - 0.05)
+                ts[k] = min(a_s - ALIGN_LEAD, te[k] - 0.05)
             else:
-                ts[k], te[k] = a_s, a_e
+                ts[k], te[k] = a_s - ALIGN_LEAD, a_e
     s, e = [None] * n, [None] * n
     anchors = [i for i in range(n) if ts[i] is not None]
     for k, i in enumerate(anchors):
