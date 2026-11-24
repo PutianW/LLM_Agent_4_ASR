@@ -3,6 +3,6 @@
 system: b1q
 frontend: cache/frontend/{split}.jsonl
 llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
-theta: 0.5          # word confidence below which a word is marked; provisional, tuned on dev on 11-26
+theta: 0.5          # word confidence below which a word is marked. Tuned on dev with B1-Q (11-24: entity accuracy 70.72% at 0.3 and 0.5, 69.34% at 0.7, 69.44% at 0.9)
 max_tokens: 800
 concurrency: 16
