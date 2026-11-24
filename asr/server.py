@@ -227,8 +227,8 @@ class Tools:
         why = looks_hallucinated(text, b - a)
         if why:
             raise ToolError(f'transcript rejected: {why}')
-        return {'text': text, 'span': [ws, we], 'covers': covers, 't': [round(a, 2), round(b, 2)],
-                'hinted': bool(hints)}, gpu
+        return {'text': text, 'span': [ws, we], 'span_words': ' '.join(fe['words'][ws:we]), 'covers': covers,
+                't': [round(a, 2), round(b, 2)], 'hinted': bool(hints)}, gpu
 
     def verify(self, utt_id, args):
         seg, fe = self.reg.segment(utt_id)
@@ -269,15 +269,21 @@ class Tools:
                         new_conf.append(round(min(spans[k][2] for k in core), 4))
             gpu += time.time() - t
         delta = None if lp_h0 is None or lp_ed is None else round(lp_ed - lp_h0, 3)
-        return {'delta': delta, 'scored_replacement': rep, 'logp_h0': None if lp_h0 is None else round(lp_h0, 3),
-                'logp_edit': None if lp_ed is None else round(lp_ed, 3), 'new_word_conf': new_conf,
-                'old_word_conf': fe['word_conf'][ws:we]}, gpu
+        out = {'delta': delta, 'replaces': ' '.join(words[ws:we]), 'scored_replacement': rep,
+               'logp_h0': None if lp_h0 is None else round(lp_h0, 3),
+               'logp_edit': None if lp_ed is None else round(lp_ed, 3), 'new_word_conf': new_conf,
+               'old_word_conf': fe['word_conf'][ws:we]}
+        if len(rep_words) < we - ws:  # the agent sees that its edit deletes h0 words (often a span one word too wide)
+            out['note'] = (f'this edit replaces {we - ws} h0 words with {len(rep_words)}: the h0 words of the span '
+                           'that the replacement leaves out are deleted')
+        return out, gpu
 
     def lookup_terms(self, utt_id, args):
         from kb.lookup import WordList
         seg, fe = self.reg.segment(utt_id)
         ws, we = _span(args, len(fe['words']))
-        return {'terms': WordList.for_call(seg['call']).lookup(' '.join(fe['words'][ws:we]), k=8)}, 0.0
+        return {'terms': WordList.for_call(seg['call']).lookup(' '.join(fe['words'][ws:we]), k=8),
+                'span_words': ' '.join(fe['words'][ws:we])}, 0.0
 
     def search_docs(self, utt_id, args):
         from kb.rag import DocIndex

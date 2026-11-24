@@ -46,7 +46,13 @@ def rules(tools, budget):
     return '\n'.join(out)
 
 
-def procedure(tools):
+SPAN_RULE = ("A span [w_start, w_end) covers h0 words w_start to w_end - 1: word 7 alone is [7, 8). Use only the "
+             "words that may be wrong.")
+
+
+def procedure(tools, version='v1'):
+    if version == 'v2':
+        return procedure_v2(tools)
     steps = ["List the candidate spans: every name or term in h0 (people, companies, products, places; usually "
              "capitalized), and marked (*) words that could be part of one."]
     if 'lookup_terms' in tools:
@@ -61,13 +67,39 @@ def procedure(tools):
     return "How to work:\n" + '\n'.join(f"{k}. {x}" for k, x in enumerate(steps, 1))
 
 
-def system_prompt(tools, budget):
-    """Agent prompt v1 for the tools it has (E3 runs it with fewer tools, or none)."""
+def procedure_v2(tools):
+    """v2 (tuned on dev): v1 lost correct names to 2-word spans copied from its lookups into one-word edits, which
+    delete a neighbour; and it hardly listened (listen_full in 5 of 704 dev segments)."""
+    steps = []
+    if 'listen_full' in tools:
+        steps.append("Call listen_full first and compare its transcript with h0: where they differ in a name or term, "
+                     "h0 may be wrong (Whisper can be wrong too).")
+    cands = ("List the candidate spans: every name or term in h0 (people, companies, products, places; usually "
+             "capitalized), and marked (*) words that could be part of one")
+    steps.append(cands + (", and the places where listen_full differs from h0 in a name or term. " if 'listen_full'
+                          in tools else ". ") + SPAN_RULE)
+    if 'lookup_terms' in tools:
+        steps.append("Call lookup_terms on each candidate span, the most doubtful first. A list word spelled "
+                     "differently but sounding alike is a likely correction; look up a span before you edit it.")
+    elif 'search_docs' in tools:
+        steps.append("Search the call's documents for the candidates (search_docs) to find the right spelling.")
+    checks = [t for t in ('verify', 'listen_span') if t in tools]
+    if checks:
+        steps.append("Check a likely correction against the audio with " + ' or '.join(checks) + ".")
+    steps.append("Propose an edit only when the results support it; leave everything else unchanged. An edit "
+                 "replaces exactly the words of its span: h0 words of the span that the replacement leaves out are "
+                 "deleted.")
+    return "How to work:\n" + '\n'.join(f"{k}. {x}" for k, x in enumerate(steps, 1))
+
+
+def system_prompt(tools, budget, version='v1'):
+    """Agent prompt v1 or v2 for the tools it has (E3 runs it with fewer tools, or none)."""
     if not tools:
+        extra = ("\n- " + SPAN_RULE + " An edit replaces exactly the words of its span.") if version == 'v2' else ''
         return INTRO + "\n\nYou have no tools: decide from h0, its marks and the recognizer's alternatives.\n\n" \
-            + rules(tools, budget)
+            + rules(tools, budget) + extra
     return (INTRO + "\n\nYou can call tools to collect evidence:\n" + '\n'.join(TOOL_LINES[t] for t in tools)
-            + "\n\n" + procedure(tools) + "\n\n" + rules(tools, budget))
+            + "\n\n" + procedure(tools, version) + "\n\n" + rules(tools, budget))
 
 
 # agent v0's prompt (kept so that the v0 run can be reproduced)
@@ -99,6 +131,12 @@ FINAL = """Give your final answer now as JSON: {"abstain": true, "edits": []} to
 {"abstain": false, "edits": [{"w_start": i, "w_end": j, "replacement": "...", "evidence": "which tool result or \
 alternative supports it"}]} with at most 3 edits. w_start/w_end index h0's words (w_end exclusive); w_start == w_end \
 inserts; an empty replacement deletes."""
+
+FINAL_V2 = """Give your final answer now as JSON: {"abstain": true, "edits": []} to keep h0 unchanged, or \
+{"abstain": false, "edits": [{"w_start": i, "w_end": j, "replacement": "...", "evidence": "which tool result or \
+alternative supports it"}]} with at most 3 edits. w_start/w_end index h0's words, w_end exclusive: word 7 alone is \
+w_start 7, w_end 8. The replacement takes the place of exactly those words; w_start == w_end inserts; an empty \
+replacement deletes."""
 
 REPAIR = """That answer could not be used: {problems}. Answer again with valid JSON as described, or abstain."""
 

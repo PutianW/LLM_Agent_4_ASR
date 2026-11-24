@@ -13,7 +13,7 @@ import json
 import time
 
 from agent.harness import decide
-from agent.prompts import FINAL, REPAIR, SYSTEM_V0, segment_prompt, system_prompt, tool_message
+from agent.prompts import FINAL, FINAL_V2, REPAIR, SYSTEM_V0, segment_prompt, system_prompt, tool_message
 from agent.schema import FINAL_SCHEMA, validate
 from agent.tools import OUTAGE_S, Outage, openai_tools
 
@@ -59,8 +59,9 @@ def _usage(tokens, resp):
 def run_segment(rec, llm, tools, cfg):
     t_start = time.time()
     uid, words = rec['utt_id'], rec['words']
-    system = (SYSTEM_V0.format(budget=cfg['budget']) if cfg.get('prompt', 'v1') == 'v0'
-              else system_prompt(cfg['tools'], cfg['budget']))
+    version = cfg.get('prompt', 'v1')
+    system = (SYSTEM_V0.format(budget=cfg['budget']) if version == 'v0'
+              else system_prompt(cfg['tools'], cfg['budget'], version))
     msgs = [{'role': 'system', 'content': system},
             {'role': 'user', 'content': segment_prompt(rec, cfg['theta'])}]
     tool_defs = openai_tools(cfg['tools']) if cfg['tools'] else None
@@ -104,7 +105,7 @@ def run_segment(rec, llm, tools, cfg):
         if n_calls >= cfg['budget']:
             break
     # final answer: structured output, one repair attempt
-    msgs.append({'role': 'user', 'content': FINAL})
+    msgs.append({'role': 'user', 'content': FINAL_V2 if version == 'v2' else FINAL})
     answer, problems, raw = None, ['no answer'], None
     for attempt in range(2):
         resp = llm.chat(messages=msgs, temperature=0.0, max_tokens=cfg.get('max_final_tokens', 400),

@@ -230,6 +230,18 @@ class Prompts(unittest.TestCase):
         self.assertIn((5, 6, 'Clint'), diffs)
         self.assertIn((8, 9, ''), diffs)
 
+    def test_prompt_v2_spans_and_listening(self):
+        from agent.prompts import SPAN_RULE, system_prompt
+        tools = ['listen_full', 'listen_span', 'verify', 'lookup_terms', 'search_docs']
+        v1, v2 = system_prompt(tools, 8), system_prompt(tools, 8, 'v2')
+        self.assertNotIn(SPAN_RULE, v1)
+        self.assertIn(SPAN_RULE, v2)
+        self.assertIn('1. Call listen_full first', v2)
+        kb = system_prompt(['lookup_terms', 'search_docs'], 8, 'v2')
+        self.assertNotIn('listen_full', kb)
+        self.assertIn('1. List the candidate spans', kb)
+        self.assertIn(SPAN_RULE, system_prompt([], 8, 'v2'))
+
     def test_punctuation_only_alternatives_are_no_differences(self):
         w = 'the mosaic Company , Quint Freeland, A big'.split()
         alts = [{'text': 'the mosaic Company -- Quint Freeland A big'}, {'text': 'the Mosaic company Quint Freeland a big'}]
