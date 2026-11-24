@@ -1,0 +1,20 @@
+2026-11-24 23:01:08 INFO p10: [code] ce8fd21
+2026-11-24 23:01:08 INFO p10: [run] 20261124-2301_agent_dev_agent_e3_asr system=agent split=dev config=configs/agent_e3_asr.yaml limit=none
+2026-11-24 23:01:08 INFO p10: [resume] 0 of 704 segments already in /home/putian/LLM_Agent_4_ASR/exp/20261124-2301_agent_dev_agent_e3_asr/outputs.jsonl; 704 to run
+2026-11-24 23:03:28 INFO p10: [progress] 50/704
+2026-11-24 23:05:07 INFO p10: [progress] 100/704
+2026-11-24 23:07:16 INFO p10: [progress] 150/704
+2026-11-24 23:09:57 INFO p10: [progress] 200/704
+2026-11-24 23:12:10 INFO p10: [progress] 250/704
+2026-11-24 23:14:10 INFO p10: [progress] 300/704
+2026-11-24 23:14:50 INFO p10: [progress] 350/704
+2026-11-24 23:15:26 INFO p10: [progress] 400/704
+2026-11-24 23:15:58 INFO p10: [progress] 450/704
+2026-11-24 23:16:40 INFO p10: [progress] 500/704
+2026-11-24 23:17:17 INFO p10: [progress] 550/704
+2026-11-24 23:18:33 INFO p10: [progress] 600/704
+2026-11-24 23:24:50 INFO p10: [progress] 650/704
+2026-11-24 23:27:07 INFO p10: [progress] 700/704
+2026-11-24 23:27:35 INFO p10: [retries] llm=0 tools=0
+2026-11-24 23:27:38 INFO p10: [metrics] split=dev segments=704 outputs=704 edited=156 abstained=548 tool_calls=1968 prompt_tokens=4993401 completion_tokens=238675 thought_tokens=0 api_usd=0.0 latency_s_mean=35.18 retries=0 wall_s=1586.4 entity_acc=0.7072 (n=1011, h0 0.6944) wer=0.0781 (h0 0.0787) entity_wer=0.2597 (h0 0.2698) raw_cased_entity_acc=0.5242 fixed=17 broken=4 worse_segments=44 better_segments=62
+[exit] 0 2026-11-24T23:27:38+00:00

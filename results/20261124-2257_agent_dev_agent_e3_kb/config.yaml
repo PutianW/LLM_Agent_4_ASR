@@ -1,0 +1,23 @@
+system: agent
+split: dev
+config_path: configs/agent_e3_kb.yaml
+config:
+  system: agent
+  prompt: v1
+  frontend: cache/frontend/{split}.jsonl
+  llm:
+    url: http://127.0.0.1:8000/v1
+    model: Qwen/Qwen2.5-7B-Instruct
+  tools:
+  - lookup_terms
+  - search_docs
+  budget: 8
+  theta: 0.5
+  tau: -10.0
+  evidence_rule: true
+  ctc_check: true
+  fake_tools: false
+  concurrency: 16
+run_id: 20261124-2257_agent_dev_agent_e3_kb
+code: 9142aec
+frontend: cache/frontend/dev.jsonl
