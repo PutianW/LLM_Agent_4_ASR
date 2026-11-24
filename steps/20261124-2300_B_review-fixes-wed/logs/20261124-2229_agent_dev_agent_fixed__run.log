@@ -1,0 +1,5 @@
+2026-11-24 22:29:49 INFO p10: [code] 8d8667f
+2026-11-24 22:29:49 INFO p10: [run] 20261124-2229_agent_dev_agent_fixed system=agent split=dev config=configs/agent_fixed.yaml limit=none
+2026-11-24 22:29:49 INFO p10: [resume] 0 of 704 segments already in /home/putian/LLM_Agent_4_ASR/exp/20261124-2229_agent_dev_agent_fixed/outputs.jsonl; 704 to run
+2026-11-24 22:31:49 INFO p10: [progress] 50/704
+[stopped] 2026-11-24T22:33:16+00:00 by the session: superseded before the end by fixes from the code review (verify case/punctuation, outage handling); partial outputs kept
