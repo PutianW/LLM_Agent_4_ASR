@@ -66,6 +66,27 @@ class Normalization(unittest.TestCase):
         self.assertTrue(M.score_segment(g, 'Sales in the U.S. grew.', 'x')['entities'][0]['hyp'][0])
         self.assertTrue(M.score_segment(g, 'Sales in the U.S. grew.', 'x')['entities'][0]['hyp_raw'][0])
 
+    def test_ellipsis_and_sentence_final_abbreviations(self):
+        self.assertEqual(M.norm('about 20 million\u2026 in'), M.norm('about 20 million in'))
+        g = seg(['growth', 'in', 'the', 'U.S'], ['', '', '', '.'], entities=[(3, 4, 'GPE', 'core')])
+        r = M.score_segment(g, 'Growth in the U.S.', 'x')['entities'][0]
+        self.assertTrue(r['hyp'][0])
+        self.assertTrue(r['hyp_raw'][0])
+
+    def test_stop_entities_do_not_cut_the_reference(self):
+        g = seg(['twenty', 'five', 'and', 'Acme'], entities=[(2, 3, 'ORG', 'stop'), (3, 4, 'ORG', 'core')])
+        words, spans = M.ref_norm(g)
+        self.assertEqual(words, M.norm('twenty five and Acme'))
+        self.assertEqual(spans[0][1:], (None, None))
+        self.assertEqual(words[spans[1][1]:spans[1][2]], ['acme'])
+
+    def test_whole_text_fallback_maps_spans(self):
+        # a number phrase across an entity edge: "twenty five" is one number in the whole text
+        g = seg(['twenty', 'five', 'Acme', 'stores'], entities=[(2, 3, 'ORG', 'core')])
+        words, spans = M.ref_norm(g)
+        self.assertEqual(words, M.norm('twenty five Acme stores'))
+        self.assertEqual(words[spans[0][1]:spans[0][2]], ['acme'])
+
     def test_raw_words(self):
         self.assertEqual(M.raw_words("Thanks, O'Rourke. <inaudible> U.S. 8-K."), ['Thanks', "O'Rourke", 'US', '8-K'])
 

@@ -59,10 +59,11 @@ def clean(text):
     - HTML entities are unescaped (OWSM sometimes writes "P&amp;L");
     - dotted letter abbreviations lose their periods ("U.S." -> "US"): the references write "US" and OWSM writes
       "U.S.", which the normalizer would make "us" and "u s";
-    - repeated periods become one: the normalizer turns the second of two periods into a word ("2019.." -> "2019 ."),
-      and OWSM writes a period at the end of its window even after a sentence's own."""
+    - repeated periods, and the ellipsis character, become one period: the normalizer turns the second of two periods
+      into a word ("2019.." -> "2019 ."), OWSM writes a period at the end of its window even after a sentence's own,
+      and an ellipsis left on a number word stops Whisper's number normalization."""
     import html
-    text = html.unescape(text)
+    text = html.unescape(text).replace('\u2026', '.')  # an ellipsis character counts as periods
     text = DOTTED_ABBREV.sub(lambda m: m.group(1).replace('.', '') + ' ', text)
     return REPEATED_PERIODS.sub('.', text)
 
@@ -90,24 +91,48 @@ def ref_norm(seg):
     """Normalized reference words of a manifest segment and its entities' spans over them:
     (words, [(entity, start, end) or (entity, None, None) when the entity normalizes to nothing])."""
     words, punct = seg['words'], seg['punct']
-    cuts = sorted({0, len(words)} | {x for ent in seg['entities'] for x in (ent['s'], ent['e'])})
+    scored = [k for k, ent in enumerate(seg['entities']) if ent['group'] != 'stop']  # stop entities are never scored
+    cuts = sorted({0, len(words)} | {x for k in scored for x in (seg['entities'][k]['s'], seg['entities'][k]['e'])})
     out, start_of, end_of = [], {}, {}
-    for a, b in zip(cuts, cuts[1:]):  # each piece lies inside or outside every entity
+    for a, b in zip(cuts, cuts[1:]):  # each piece lies inside or outside every scored entity
         start_of[a] = len(out)
         out.extend(norm(' '.join(w + p for w, p in zip(words[a:b], punct[a:b]))))
         end_of[b] = len(out)
+    pos = {k: (start_of[seg['entities'][k]['s']], end_of[seg['entities'][k]['e']]) for k in scored}
+    whole = norm(' '.join(w + p for w, p in zip(words, punct)))
+    if whole != out:  # a number phrase across an entity edge: use the whole text where the spans map onto it
+        mapped = _map_spans(out, whole, pos)
+        if mapped is not None:
+            out, pos = whole, mapped
     spans = []
-    for ent in seg['entities']:
-        s, e = start_of[ent['s']], end_of[ent['e']]
-        spans.append((ent, s, e) if e > s else (ent, None, None))
+    for k, ent in enumerate(seg['entities']):
+        s, e = pos.get(k, (None, None))
+        spans.append((ent, s, e) if s is not None and e > s else (ent, None, None))
     return out, spans
+
+
+def _map_spans(piece, whole, pos):
+    """Spans over the piecewise-normalized words moved onto the whole-text normalization, or None when an entity's
+    words do not all align (exactly or substituted) to a contiguous run of whole-text words."""
+    ops, _ = lev_align(piece, whole)
+    to_whole = {i: j for op, i, j in ops if op in ('C', 'S')}
+    out = {}
+    for k, (s, e) in pos.items():
+        if e <= s:
+            out[k] = (s, e)
+            continue
+        js = [to_whole.get(i) for i in range(s, e)]
+        if None in js or js != list(range(js[0], js[0] + len(js))):
+            return None
+        out[k] = (js[0], js[-1] + 1)
+    return out
 
 
 def ref_raw(seg):
     """Raw (cased) reference words of a manifest segment and its entities' spans over them."""
     keep, new_index = [], {}
-    for i, w in enumerate(seg['words']):
-        r = raw_words(w)
+    for i, (w, p) in enumerate(zip(seg['words'], seg['punct'])):
+        r = raw_words(w + p)  # with its punctuation: a sentence-final "U.S." is stored as "U.S" + ""
         new_index[i] = len(keep)
         keep.extend(r)
     new_index[len(seg['words'])] = len(keep)
