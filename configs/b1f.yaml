@@ -1,0 +1,11 @@
+# B1-F: the same prompt to gemini-3.8-flash (README, Baselines). Only this model: an error never switches models.
+system: b1f
+frontend: cache/frontend/{split}.jsonl
+gemini:
+  model: gemini-3.8-flash
+  thinking_budget: 0        # provisional: README asks for the smallest budget that does not lower dev accuracy
+  usd_per_m_input: 0.75     # README, Compute (November 2026 price)
+  usd_per_m_output: 3.75    # thinking tokens are billed as output
+theta: 0.5                  # provisional, tuned on dev on 11-26
+max_tokens: 2048
+concurrency: 8

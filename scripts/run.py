@@ -4,8 +4,9 @@ Usage (long runs from a tmux window through scripts/tmux_run.sh):
   python -I scripts/run.py --system b0 --split dev --config configs/b0.yaml [--run-id ID] [--limit N]
 
 Systems: b0 copies h0 from the front-end cache (cache/frontend/<split>.jsonl); agent runs the ReAct agent
-(agent/react.py) over vLLM, with the tool server or, while that is not built, fake tools (config `fake_tools: true`);
-b1q and b1f come later. Run the agent from the llm env (/opt/p10/venvs/llm), b0 from either.
+(agent/react.py) over vLLM with the tool server (or fake tools, config `fake_tools: true`); b1q and b1f are the
+LLM-only baselines (baselines/b1.py) with Qwen through vLLM and gemini-3.8-flash. Run agent, b1q and b1f from the llm
+env (/opt/p10/venvs/llm), b0 from either. B1-F's records carry their API cost; the run's [metrics] line sums it.
 Writes exp/<run_id>/outputs.jsonl, one record per segment in manifest order:
   utt_id, hyp (the final hypothesis), h0, edits ([{w_start, w_end, replacement}] over h0's words), abstain,
   proposed (every edit the system proposed, with its checks; agent only), tool_calls, tokens, latency_s
@@ -26,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.runlib import (JsonlWriter, ROOT, SPLITS, TEST_SPLITS, done_ids, get_logger, git_describe,  # noqa: E402
                             load_config, make_run_id, manifest, read_jsonl, write_results)
 
-SYSTEMS = ('b0', 'agent')
+SYSTEMS = ('b0', 'agent', 'b1q', 'b1f')
 
 
 def frozen():
@@ -40,17 +41,34 @@ def run_b0(seg, fe):
             'tool_calls': [], 'tokens': {'prompt': 0, 'completion': 0}, 'latency_s': 0.0}
 
 
-def run_agent(todo, fe, cfg, writer, log, total, already):
-    """Segments in parallel (CLAUDE.md: 16-32 concurrent requests to vLLM), each written as soon as it is done. An
-    outage stops the run: the unfinished segments are not written, so a resume redoes them. Returns the exit code."""
+def run_parallel(system, todo, fe, cfg, writer, log, total, already):
+    """Segments in parallel (CLAUDE.md: 16-32 concurrent requests to vLLM; fewer for the Gemini API), each written
+    as soon as it is done. An outage stops the run: the unfinished segments are not written, so a resume redoes them.
+    Returns the exit code."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
-    from agent.react import LLM, run_segment
     from agent.tools import FakeTools, Outage, ToolClient
-    llm = LLM(cfg['llm']['url'], cfg['llm']['model'], log=log)
-    tools = FakeTools(fe, real_kb=cfg.get('real_kb', False)) if cfg.get('fake_tools') else ToolClient(log=log)
+    services = []
+    if system in ('agent', 'b1q'):
+        from agent.react import LLM
+        llm = LLM(cfg['llm']['url'], cfg['llm']['model'], log=log)
+        services.append(('llm', llm))
+    if system == 'agent':
+        from agent.react import run_segment
+        tools = FakeTools(fe, real_kb=cfg.get('real_kb', False)) if cfg.get('fake_tools') else ToolClient(log=log)
+        services.append(('tools', tools))
+        fn = lambda rec: run_segment(rec, llm, tools, cfg)  # noqa: E731
+    elif system == 'b1q':
+        from baselines.b1 import run_b1q
+        fn = lambda rec: run_b1q(rec, llm, cfg)  # noqa: E731
+    else:
+        from baselines.b1 import Gemini, run_b1f
+        gem = Gemini(cfg, log=log)
+        services.append(('gemini', gem))
+        fn = lambda rec: run_b1f(rec, gem, cfg)  # noqa: E731
     k = already
     ex = ThreadPoolExecutor(cfg.get('concurrency', 16))
-    futs = [ex.submit(run_segment, fe[g['utt_id']], llm, tools, cfg) for g in todo]
+    futs = [ex.submit(fn, fe[g['utt_id']]) for g in todo]
+    code = 0
     try:
         for f in as_completed(futs):
             writer.write(f.result())
@@ -60,10 +78,11 @@ def run_agent(todo, fe, cfg, writer, log, total, already):
     except Outage as e:
         log.error('[outage] %s; stopping without the unfinished segments (a resume redoes them)', e)
         ex.shutdown(wait=False, cancel_futures=True)
-        return 3
-    ex.shutdown()
-    log.info('[retries] llm=%d tools=%d', llm.retries, getattr(tools, 'retries', 0))
-    return 0
+        code = 3
+    else:
+        ex.shutdown()
+    log.info('[retries] %s', ' '.join(f'{name}={getattr(obj, "retries", 0)}' for name, obj in services))
+    return code
 
 
 def main():
@@ -110,7 +129,7 @@ def main():
             if (len(segs) - len(todo) + k) % 50 == 0:
                 log.info('[progress] %d/%d', len(segs) - len(todo) + k, len(segs))
     else:
-        code = run_agent(todo, fe, cfg, writer, log, len(segs), len(segs) - len(todo))
+        code = run_parallel(args.system, todo, fe, cfg, writer, log, len(segs), len(segs) - len(todo))
         if code:
             writer.close()
             return code
@@ -121,6 +140,8 @@ def main():
               'abstained': sum(1 for o in outputs if o['abstain']), 'tool_calls': sum(len(o['tool_calls']) for o in outputs),
               'prompt_tokens': sum(o['tokens']['prompt'] for o in outputs),
               'completion_tokens': sum(o['tokens']['completion'] for o in outputs),
+              'thought_tokens': sum(o['tokens'].get('thoughts', 0) for o in outputs),
+              'api_usd': round(sum(o.get('api_usd', 0.0) for o in outputs), 4),
               'latency_s_mean': round(sum(o['latency_s'] for o in outputs) / max(1, len(outputs)), 2),
               'wall_s': round(wall, 1)}
     config = {'system': args.system, 'split': args.split, 'config_path': args.config, 'config': cfg, 'run_id': run_id,

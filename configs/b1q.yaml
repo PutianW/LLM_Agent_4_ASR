@@ -1,0 +1,8 @@
+# B1-Q: Qwen2.5-7B-Instruct alone (README, Baselines): one prompt with h0 and its confidence marks, the 5-best list and
+# the call's word list; no audio, no tools; the valid edits are kept without the evidence rule or the CTC check.
+system: b1q
+frontend: cache/frontend/{split}.jsonl
+llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
+theta: 0.5          # word confidence below which a word is marked; provisional, tuned on dev on 11-26
+max_tokens: 800
+concurrency: 16
