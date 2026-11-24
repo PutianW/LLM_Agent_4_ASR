@@ -100,18 +100,23 @@ def main():
     ap.add_argument('--run-id')
     ap.add_argument('--limit', type=int, default=0, help='first N segments only (tests)')
     ap.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
-                    help='override a top-level config value (YAML), e.g. --set theta=0.3; tags the run_id')
+                    help='override a config value (YAML; a dotted key reaches into a mapping), e.g. --set theta=0.3 or '
+                         '--set gemini.thinking_budget=1024; tags the run_id')
     args = ap.parse_args()
     log = get_logger()
     cfg = load_config(args.config)
     import yaml
     tags = []
-    for kv in args.set:
+    for kv in args.set:  # KEY or a dotted path into a nested mapping (gemini.thinking_budget=1024)
         key, _, value = kv.partition('=')
-        if key not in cfg:
+        *parents, leaf = key.split('.')
+        node = cfg
+        for k in parents:
+            node = node.get(k) if isinstance(node, dict) else None
+        if not isinstance(node, dict) or leaf not in node:
             raise SystemExit(f'--set {key}: no such key in {args.config}')
-        cfg[key] = yaml.safe_load(value)
-        tags.append(f'{key}{value}')
+        node[leaf] = yaml.safe_load(value)
+        tags.append(f"{leaf.replace('_', '')}{value}")  # no '_' in a run_id's config part
     if args.limit:
         tags.append(f'lim{args.limit}')
     run_id = args.run_id or make_run_id(args.system, args.split, args.config, '-'.join(tags))
