@@ -146,9 +146,14 @@ def check_evidence(words, edit, srcs):
 def decide(rec, answer, tool_log, verify, cfg):
     """Apply the contract and the checks to the agent's final answer.
     verify(edit) -> a tool response {ok, result: {delta, ...}}; called for every well-formed proposed edit.
+    Without the output contract (cfg output_contract: false, E4) the answer's edits come from the agent's sentence
+    (schema.edits_from_sentence) and are checked as they are: no limit on their number or length.
     Returns (final words, kept edits, proposed edits with their checks, contract problems)."""
     words = rec['words']
-    edits, problems = validate(answer, len(words), words)
+    if cfg.get('output_contract', True):
+        edits, problems = validate(answer, len(words), words)
+    else:
+        edits, problems = list(answer.get('edits') or []), []
     srcs = evidence_sources(rec, tool_log)
     proposed = []
     for ed in edits:

@@ -13,8 +13,9 @@ import json
 import time
 
 from agent.harness import decide
-from agent.prompts import FINAL, FINAL_V2, REPAIR, SYSTEM_V0, segment_prompt, system_prompt, tool_message
-from agent.schema import FINAL_SCHEMA, validate
+from agent.prompts import (FINAL, FINAL_SENTENCE, FINAL_V2, REPAIR, SYSTEM_V0, segment_prompt, system_prompt,
+                           tool_message)
+from agent.schema import FINAL_SCHEMA, edits_from_sentence, sentence_of, validate
 from agent.tools import OUTAGE_S, Outage, openai_tools
 
 LLM_URL = 'http://127.0.0.1:8000/v1'
@@ -104,10 +105,18 @@ def run_segment(rec, llm, tools, cfg):
             msgs.append({'role': 'tool', 'tool_call_id': tc.id, 'content': tool_message(res.get('result'))})
         if n_calls >= cfg['budget']:
             break
-    # final answer: structured output, one repair attempt
-    msgs.append({'role': 'user', 'content': FINAL_V2 if version == 'v2' else FINAL})
     answer, problems, raw = None, ['no answer'], None
-    for attempt in range(2):
+    if not cfg.get('output_contract', True):  # E4: a full sentence, aligned to h0; no schema, no repair
+        msgs.append({'role': 'user', 'content': FINAL_SENTENCE})
+        resp = llm.chat(messages=msgs, temperature=0.0, max_tokens=cfg.get('max_sentence_tokens', 800))
+        _usage(tokens, resp)
+        sentence = sentence_of(resp.choices[0].message.content or '', words)
+        eds = edits_from_sentence(words, sentence)
+        answer, problems = {'abstain': not eds, 'edits': eds, 'sentence': sentence}, []
+    # final answer: structured output, one repair attempt
+    else:
+        msgs.append({'role': 'user', 'content': FINAL_V2 if version == 'v2' else FINAL})
+    for attempt in range(2 if answer is None else 0):
         resp = llm.chat(messages=msgs, temperature=0.0, max_tokens=cfg.get('max_final_tokens', 400),
                         response_format={'type': 'json_schema',
                                          'json_schema': {'name': 'edits', 'schema': FINAL_SCHEMA}})
@@ -146,4 +155,5 @@ def run_segment(rec, llm, tools, cfg):
         'contract_problems': contract if contract else problems if problems != ['no answer'] else [],
         'tool_calls': tool_log, 'n_tool_calls': n_calls, 'tokens': tokens, 'steps': steps,
         'latency_s': round(time.time() - t_start, 3),
+        **({'sentence': answer['sentence']} if 'sentence' in answer else {}),  # E4 without the output contract
     }

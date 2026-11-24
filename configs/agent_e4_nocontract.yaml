@@ -1,0 +1,17 @@
+# E4 without the output contract: agent v2 with a free-text final answer (the corrected sentence, aligned to h0
+# with edit_eval.lev_align; no schema, no repair, no limit on edits); the evidence rule and the CTC check stay.
+system: agent
+prompt: v2          # agent/prompts.py system_prompt(version="v2"): narrow spans (w_end exclusive), listen_full first, an edit replaces exactly its span
+frontend: cache/frontend/{split}.jsonl
+llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
+tools: [listen_full, listen_span, verify, lookup_terms, search_docs]
+budget: 8
+theta: 0.5          # word confidence below which a word is marked; provisional, tuned on dev on 11-26
+tau: -15.0          # CTC check: keep an edit when verify's delta >= tau. Tuned on dev (11-24, eval/rescore.py over the
+                    # logged edits of agent v1, E2 (a) and E3 kb): entity accuracy peaks for tau -27.5 to -15 and
+                    # -15 is the most conservative value on that plateau
+output_contract: false   # agent/react.py: FINAL_SENTENCE, schema.sentence_of and edits_from_sentence
+evidence_rule: true
+ctc_check: true
+fake_tools: false
+concurrency: 16

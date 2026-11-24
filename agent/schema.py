@@ -126,6 +126,38 @@ def validate(answer, n_words, words=None):
     return kept, problems
 
 
+_NUMBERED = re.compile(r'^\d+:')
+
+
+def sentence_of(raw, words):
+    """The corrected sentence in a free-text final answer: the line closest to h0 (an answer may add a label or a
+    comment), without surrounding quotes, a short leading label ("Corrected transcript:"), word numbers or marks."""
+    def simple(w):
+        return re.sub(r'[^a-z0-9]+', '', w.lower())
+    h0 = {simple(w) for w in words} - {''}
+    lines = [x.strip().strip('`').strip() for x in (raw or '').splitlines()]
+    lines = [x for x in lines if x]
+    if not lines:
+        return ''
+    best = max(lines, key=lambda x: len({simple(w) for w in x.split()} & h0))
+    head, sep, tail = best.partition(':')
+    if sep and len(head.split()) <= 4 and not _NUMBERED.match(best) and not (set(map(simple, head.split())) & h0):
+        best = tail
+    toks = [_NUMBERED.sub('', w).rstrip('*') for w in best.strip().strip('"\u201c\u201d').split()]
+    return ' '.join(w for w in toks if w)
+
+
+def edits_from_sentence(words, sentence):
+    """E4 without the output contract (README, Experiments): the agent's corrected sentence aligned to h0 with
+    edit_eval.lev_align (over case- and punctuation-free words, as the n-best differences are), as edits over h0's
+    word indices, with no limit on their number or length."""
+    from agent.prompts import nbest_diffs
+    if not sentence.strip():
+        return []
+    return [{'w_start': s, 'w_end': e, 'replacement': alt}
+            for s, e, alt in nbest_diffs(words, [{'text': sentence}], max_items=10 ** 6)]
+
+
 def apply(words, edits):
     """h0's words with the (validated, non-overlapping) edits applied."""
     out, i = [], 0

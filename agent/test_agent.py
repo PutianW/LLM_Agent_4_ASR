@@ -223,6 +223,36 @@ class Loop(unittest.TestCase):
         self.assertEqual(out['edits'], [])
 
 
+    def test_without_the_contract_a_sentence_becomes_edits(self):
+        from agent.react import run_segment
+        cfg = {**self.cfg, 'output_contract': False}
+        llm = _FakeLLM(['Corrected transcript: "Thank you, Jock. Clint Freeland is there"'])
+        out = run_segment(self.rec, llm, _NoTools(), cfg)
+        self.assertEqual(llm.calls, 1)  # no schema, no repair
+        self.assertEqual(out['sentence'], 'Thank you, Jock. Clint Freeland is there')
+        self.assertEqual([(p['w_start'], p['w_end'], p['replacement']) for p in out['proposed']],
+                         [(5, 6, 'Clint'), (8, 9, 'there')])
+
+    def test_sentence_of_strips_numbers_and_marks(self):
+        self.assertEqual(schema.sentence_of('0:Thank 1:you 2:, 3:Jock* 4:. 5:Clint', WORDS), 'Thank you , Jock . Clint')
+        self.assertEqual(schema.sentence_of('Sure.\nThank you, Jock. Quint Freeland is here', WORDS),
+                         'Thank you, Jock. Quint Freeland is here')
+        self.assertEqual(schema.edits_from_sentence(WORDS, 'Thank you, Jock. Quint Freeland is here'), [])
+
+    def test_without_the_contract_long_edits_reach_the_checks(self):
+        verify_calls = []
+
+        def verify(edit):
+            verify_calls.append(edit)
+            return {'ok': True, 'result': {'delta': 1.0}}
+        rec = {'words': WORDS, 'nbest': [{'text': ' '.join(WORDS)}]}
+        eds = [{'w_start': i, 'w_end': i + 1, 'replacement': 'a b c d e'} for i in (0, 3, 5, 8)]
+        _, kept, proposed, problems = harness.decide(rec, {'abstain': False, 'edits': eds}, [], verify,
+                                                     {'tau': 0.0, 'output_contract': False})
+        self.assertEqual((len(proposed), len(verify_calls), problems), (4, 4, []))
+        self.assertEqual(kept, [])  # no evidence for the new words
+
+
 class Prompts(unittest.TestCase):
     def test_nbest_diffs(self):
         diffs = nbest_diffs(WORDS, [{'text': 'Thank you , Jock . Clint Freeland is here'},

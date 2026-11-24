@@ -138,6 +138,10 @@ alternative supports it"}]} with at most 3 edits. w_start/w_end index h0's words
 w_start 7, w_end 8. The replacement takes the place of exactly those words; w_start == w_end inserts; an empty \
 replacement deletes."""
 
+FINAL_SENTENCE = """Give your final answer now: the corrected transcript of the whole segment, h0's words with \
+your corrections (h0 unchanged if nothing needs correcting). Reply with the transcript only: no word numbers, no marks, \
+no other text."""
+
 REPAIR = """That answer could not be used: {problems}. Answer again with valid JSON as described, or abstain."""
 
 _SIMPLE = re.compile(r'[^a-z0-9]+')

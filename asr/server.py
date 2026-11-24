@@ -48,7 +48,8 @@ WHISPER = 'openai/whisper-large-v3'
 SPAN_CONTEXT_S = 0.75
 MAX_HINTS = 10
 MAX_HINT_CHARS = 300   # all hints together: Whisper's decoder holds 448 tokens, prompt included
-MAX_REPLACEMENT_WORDS = 4
+MAX_REPLACEMENT_WORDS = 40  # the contract's limit (4) is agent/schema.validate's; E4's run without the contract
+                            # CTC-checks the longer edits of a free-text answer
 HALLUCINATION_PHRASES = ('thank you for watching', 'thanks for watching', 'subtitles by', 'please subscribe', '♪')
 CACHE_SIZE = 200_000
 LOGPROB_CACHE = 24
