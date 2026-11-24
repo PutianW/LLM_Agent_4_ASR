@@ -80,6 +80,35 @@ class Normalization(unittest.TestCase):
         self.assertEqual(spans[0][1:], (None, None))
         self.assertEqual(words[spans[1][1]:spans[1][2]], ['acme'])
 
+    def test_cross_word_normalization_keeps_entities_honest(self):
+        g = seg(["Acme's", 'been', 'strong'], entities=[(0, 1, 'ORG', 'core')])
+        self.assertTrue(M.score_segment(g, "Acme's been strong", 'x')['entities'][0]['hyp'][0])
+        self.assertFalse(M.score_segment(g, "Acne's been strong", 'x')['entities'][0]['hyp'][0])
+        g = seg(['the', 'Fortune', '500', 'One', 'of', 'them'], ['', '', '.', '', '', ''], [(1, 3, 'ORG', 'core')])
+        r = M.score_segment(g, g['ref'], g['ref'])
+        self.assertTrue(r['entities'][0]['hyp'][0])
+        self.assertEqual(r['err_hyp'], 0)
+        g = seg(['in', 'Q4', 'One', 'thing'], ['', '.', '', ''], [(1, 2, 'GPE', 'quarter')])
+        self.assertTrue(M.score_segment(g, g['ref'], g['ref'])['entities'][0]['hyp'][0])
+
+    def test_nested_entities_around_ampersand(self):
+        g = seg(['across', 'Coolers', '&', 'Equipment', 'and'],
+                entities=[(1, 4, 'PRODUCT', 'core'), (1, 2, 'ORG', 'core'), (3, 4, 'ORG', 'core')])
+        spoken = M.score_segment(g, 'across coolers and equipment and', 'x')
+        self.assertEqual([e['hyp'][0] for e in spoken['entities']], [True, True, True])
+        self.assertEqual(spoken['err_hyp'], 0)
+        dropped = M.score_segment(g, 'across coolers equipment and', 'x')
+        self.assertFalse(dropped['entities'][0]['hyp'][0])
+
+    def test_tags_are_no_words_in_the_raw_view(self):
+        g = seg(['we', '<inaudible>', 'grew'], ['', '.', ''])
+        self.assertEqual(M.ref_raw(g)[0], ['we', 'grew'])
+
+    def test_lone_ampersand_in_the_raw_view(self):
+        g = seg(['Needham', '&', 'Company'], entities=[(0, 3, 'ORG', 'core')])
+        self.assertTrue(M.score_segment(g, 'Needham & Company', 'x')['entities'][0]['hyp_raw'][0])
+        self.assertTrue(M.score_segment(g, 'Needham and Company', 'x')['entities'][0]['hyp_raw'][0])
+
     def test_whole_text_fallback_maps_spans(self):
         # a number phrase across an entity edge: "twenty five" is one number in the whole text
         g = seg(['twenty', 'five', 'Acme', 'stores'], entities=[(2, 3, 'ORG', 'core')])

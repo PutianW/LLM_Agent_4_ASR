@@ -4,8 +4,9 @@ Two text views:
   norm  the main one. References, hypotheses and evidence are compared after Whisper's EnglishTextNormalizer
         (whisper_normalizer package). The reference is cut at its entity boundaries and each piece is normalized on
         its own, so that each entity's normalized words are exactly the output of its own piece; a hypothesis is
-        normalized whole. Three formatting-only clean-ups come first, for both sides (see clean()): HTML entities,
-        dotted abbreviations ("U.S." = "US") and repeated periods.
+        normalized whole; when the pieces differ from the whole-text normalization (the normalizer works across
+        words), the whole text is the reference and each entity covers the region between the words around it that
+        align exactly (see _map_spans). Formatting-only clean-ups come first, for both sides (see clean()).
   raw   cased words with punctuation stripped from their edges (inner apostrophes, hyphens and periods stay), after
         the same clean-ups, for the secondary "cased, raw" entity accuracy. Tags such as <inaudible> are not words in
         this view.
@@ -106,10 +107,8 @@ def ref_norm(seg):
         end_of[b] = len(out)
     pos = {k: (start_of[seg['entities'][k]['s']], end_of[seg['entities'][k]['e']]) for k in scored}
     whole = norm(' '.join(w + p for w, p in zip(words, punct)))
-    if whole != out:  # a number phrase across an entity edge: use the whole text where the spans map onto it
-        mapped = _map_spans(out, whole, pos)
-        if mapped is not None:
-            out, pos = whole, mapped
+    if whole != out:  # the normalizer works across words: the whole text is the reference, the spans move onto it
+        out, pos = whole, _map_spans(out, whole, pos)
     spans = []
     for k, ent in enumerate(seg['entities']):
         s, e = pos.get(k, (None, None))
@@ -118,19 +117,31 @@ def ref_norm(seg):
 
 
 def _map_spans(piece, whole, pos):
-    """Spans over the piecewise-normalized words moved onto the whole-text normalization, or None when an entity's
-    words do not all align (exactly or substituted) to a contiguous run of whole-text words."""
+    """Spans over the piecewise-normalized words moved onto the whole-text normalization. Whisper's normalizer works
+    across words ("Acme's been" -> "acme has been", "500. One" -> "501", "Coolers & Equipment" -> "coolers and
+    equipment" while a nested entity's piece "&" alone gives nothing), so an entity covers the region between the
+    nearest words that align exactly on each side: an edge word that aligns exactly maps to its own position, any
+    other edge widens to the next exactly aligned or substituted word outside the entity. Words that a merge or "&"
+    adds inside the entity belong to it."""
     ops, _ = lev_align(piece, whole)
-    to_whole = {i: j for op, i, j in ops if op in ('C', 'S')}
+    w_of, exact = {}, {}
+    for op, i, j in ops:
+        if op in ('C', 'S'):
+            w_of[i], exact[i] = j, op == 'C'
     out = {}
     for k, (s, e) in pos.items():
         if e <= s:
-            out[k] = (s, e)
+            out[k] = (0, 0)
             continue
-        js = [to_whole.get(i) for i in range(s, e)]
-        if None in js or js != list(range(js[0], js[0] + len(js))):
-            return None
-        out[k] = (js[0], js[-1] + 1)
+        if exact.get(s):
+            a = w_of[s]
+        else:
+            a = max((w_of[i] for i in range(s) if i in w_of), default=-1) + 1
+        if exact.get(e - 1):
+            b = w_of[e - 1] + 1
+        else:
+            b = min((w_of[i] for i in range(e, len(piece)) if i in w_of), default=len(whole))
+        out[k] = (a, b) if b > a else (0, 0)
     return out
 
 
@@ -138,7 +149,9 @@ def ref_raw(seg):
     """Raw (cased) reference words of a manifest segment and its entities' spans over them."""
     keep, new_index = [], {}
     for i, (w, p) in enumerate(zip(seg['words'], seg['punct'])):
-        r = raw_words(w + p)  # with its punctuation: a sentence-final "U.S." is stored as "U.S" + ""
+        # with its punctuation (ConEC stores a sentence-final "U.S." as "U.S" and "."); a tag stays no word, and a
+        # lone "&" reads "and" as clean() reads it between words in a hypothesis
+        r = [] if TAG_RE.match(w) else ['and'] if w.strip() == '&' else raw_words(w + p)
         new_index[i] = len(keep)
         keep.extend(r)
     new_index[len(seg['words'])] = len(keep)
