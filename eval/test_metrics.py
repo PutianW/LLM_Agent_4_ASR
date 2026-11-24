@@ -59,6 +59,12 @@ class Normalization(unittest.TestCase):
         self.assertEqual(M.norm('in 2019.. Our results'), ['in', '2019', 'our', 'results'])
         self.assertEqual(M.norm('. Thanks'), ['thanks'])
 
+    def test_dotted_abbreviations_and_html_entities(self):
+        self.assertEqual(M.norm('in the U.S. and the U.K.'), M.norm('in the US and the UK'))
+        self.assertEqual(M.norm('our P&amp;L'), M.norm('our P&L'))
+        g = seg(['sales', 'in', 'the', 'US', 'grew'], entities=[(3, 4, 'GPE', 'core')])
+        self.assertTrue(M.score_segment(g, 'Sales in the U.S. grew.', 'x')['entities'][0]['hyp'][0])
+
     def test_raw_words(self):
         self.assertEqual(M.raw_words("Thanks, O'Rourke. <inaudible> U.S. 8-K."), ['Thanks', "O'Rourke", 'U.S', '8-K'])
 

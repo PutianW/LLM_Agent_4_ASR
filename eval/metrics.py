@@ -4,7 +4,8 @@ Two text views:
   norm  the main one. References, hypotheses and evidence are compared after Whisper's EnglishTextNormalizer
         (whisper_normalizer package). The reference is cut at its entity boundaries and each piece is normalized on
         its own, so that each entity's normalized words are exactly the output of its own piece; a hypothesis is
-        normalized whole. Repeated periods count as one (see norm()).
+        normalized whole. Three formatting-only clean-ups come first, for both sides (see clean()): HTML entities,
+        dotted abbreviations ("U.S." = "US") and repeated periods.
   raw   cased words with punctuation stripped from their edges (inner apostrophes, hyphens and periods stay), for the
         secondary "cased, raw" entity accuracy. Tags such as <inaudible> are not words in this view.
 
@@ -49,15 +50,27 @@ def _normalizer():
 
 
 REPEATED_PERIODS = re.compile(r'\.{2,}')
+DOTTED_ABBREV = re.compile(r'\b((?:[A-Za-z]\.){2,})')
+
+
+def clean(text):
+    """Formatting-only clean-ups made before Whisper's normalizer, the same for references and hypotheses:
+    - HTML entities are unescaped (OWSM sometimes writes "P&amp;L");
+    - dotted letter abbreviations lose their periods ("U.S." -> "US"): the references write "US" and OWSM writes
+      "U.S.", which the normalizer would make "us" and "u s";
+    - repeated periods become one: the normalizer turns the second of two periods into a word ("2019.." -> "2019 ."),
+      and OWSM writes a period at the end of its window even after a sentence's own."""
+    import html
+    text = html.unescape(text)
+    text = DOTTED_ABBREV.sub(lambda m: m.group(1).replace('.', '') + ' ', text)
+    return REPEATED_PERIODS.sub('.', text)
 
 
 def norm(text):
-    """Words of a text after Whisper's English normalizer. Repeated periods are made one first: the normalizer turns
-    the second of two periods into a word ("2019.." -> "2019 ."), and OWSM writes a period at the end of its window
-    even after a sentence's own. A word made of periods only is dropped for the same reason."""
+    """Words of a text after clean() and Whisper's English normalizer; words made of periods only are dropped."""
     if not text:
         return []
-    return [w for w in _normalizer()(REPEATED_PERIODS.sub('.', text)).split() if w.strip('.')]
+    return [w for w in _normalizer()(clean(text)).split() if w.strip('.')]
 
 
 def raw_words(text):
