@@ -9,11 +9,13 @@ b1q and b1f come later. Run the agent from the llm env (/opt/p10/venvs/llm), b0 
 Writes exp/<run_id>/outputs.jsonl, one record per segment in manifest order:
   utt_id, hyp (the final hypothesis), h0, edits ([{w_start, w_end, replacement}] over h0's words), abstain,
   proposed (every edit the system proposed, with its checks; agent only), tool_calls, tokens, latency_s
-and, when the split may be scored, results/<run_id>/config.yaml and metrics.json (eval/metrics.py). Before the freeze
+and, when the split may be scored, results/<run_id>/config.yaml and metrics.json (eval/metrics.py); a --limit test
+run keeps its metrics.json in exp/<run_id>/ instead. Before the freeze
 (no freeze-v1 tag), a run on eval10 or testB computes no scores: its [metrics] line holds counts, timings and cost only.
 The runner is resumable: it skips utt_ids already in outputs.jsonl and flushes after every segment.
 """
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -137,7 +139,11 @@ def main():
         segs_by_id = {g['utt_id'] for g in segs}
         outputs = [o for o in outputs if o['utt_id'] in segs_by_id]
     scores = M.score_run(segs, outputs)
-    write_results(run_id, config, {'split': args.split, 'counts': counts, 'scores': scores})
+    summary = {'split': args.split, 'counts': counts, 'scores': scores}
+    if args.limit:  # a test run: its numbers stay with the run, results/ holds full-split runs only
+        (run_dir / 'metrics.json').write_text(json.dumps(summary, indent=2) + '\n')
+    else:
+        write_results(run_id, config, summary)
     log.info('[metrics] split=%s %s %s', args.split, ' '.join(f'{k}={v}' for k, v in counts.items()),
              M.headline(scores))
     return 0
