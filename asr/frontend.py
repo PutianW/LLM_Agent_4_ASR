@@ -40,7 +40,7 @@ import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
 from scripts.runlib import (JsonlWriter, SPLITS, done_ids, file_sha256, get_logger, git_describe,  # noqa: E402
-                            load_config, make_run_id, manifest, manifest_path)
+                            load_config, make_run_id, manifest_path, read_jsonl)
 
 NEG = -1e30
 
@@ -271,6 +271,7 @@ def main():
     ap.add_argument('--run-id', help='exp/<run_id>/ of this run (scripts/tmux_run.sh passes it)')
     ap.add_argument('--limit', type=int, default=0, help='first N segments only (tests)')
     ap.add_argument('--out', help='output path (default: <out_dir>/<split>.jsonl from the config)')
+    ap.add_argument('--manifest', help='manifest to decode (default: data/earnings21/<split>.jsonl)')
     args = ap.parse_args()
     log = get_logger()
     cfg = load_config(args.config)
@@ -281,7 +282,8 @@ def main():
     out = Path(args.out or Path(cfg['out_dir']) / f'{args.split}.jsonl')
     out.parent.mkdir(parents=True, exist_ok=True)
     meta_path = out.with_name(out.stem + '.meta.json')
-    man_sha = file_sha256(manifest_path(args.split))
+    man_file = Path(args.manifest) if args.manifest else manifest_path(args.split)
+    man_sha = file_sha256(man_file)
     if meta_path.exists():
         old = json.loads(meta_path.read_text())
         if old['config'] != cfg or old.get('manifest_sha256') != man_sha:
@@ -294,7 +296,7 @@ def main():
         meta_path.write_text(json.dumps({'config': cfg, 'config_path': args.config, 'manifest_sha256': man_sha,
                                          'run_id': run_id, 'code': git_describe()}, indent=1) + '\n')
 
-    segs = manifest(args.split)
+    segs = read_jsonl(man_file)
     if args.limit:
         segs = segs[:args.limit]
     done = done_ids(out)

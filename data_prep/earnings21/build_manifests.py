@@ -14,10 +14,13 @@ raw/audio/<call>.wav for each call's length. Output: one JSON line per segment, 
   ref       words and punctuation joined into one display string
   rows      [first, last + 1) row numbers of the segment's tokens in the call's .nlp file (header not counted)
   untimed   how many of the segment's tokens have no ConEC timestamp
-  entities  one per entity of a core type (PERSON, ORG, GPE, LOC, PRODUCT): {id, type, group, s, e}, where [s, e) are
-            word indices into `words` and group is core (scored), fin (COVID, COVID-19, EBITDA, GAAP, non-GAAP, SEC tagged
-            ORG: scored separately), quarter (Q1-Q4 tagged GPE or PRODUCT: scored separately) or stop ("the", "and":
-            dropped), exactly as e21_split_counts.py counts them.
+  entities  one per entity span of a core type (PERSON, ORG, GPE, LOC, PRODUCT): {id, type, group, s, e[, alt]}, where
+            [s, e) are word indices into `words` and group is core (scored), fin (COVID, COVID-19, EBITDA, GAAP,
+            non-GAAP, SEC tagged ORG: scored separately), quarter (Q1-Q4 tagged GPE or PRODUCT: scored separately) or
+            stop ("the", "and": dropped), with e21_split_counts.py's filter. ConEC kept Rev's original id beside its own
+            re-tagged id on some spans (468 spans in all, mostly with two different types); such a span is one entity
+            here, with ConEC's id and type (the id that Rev's wer_tags do not have), and the dropped ids in `alt`. So
+            the counts are lower than e21_split_counts.py's, which counts every id.
 
 The final segmentation rule (README, Data):
 1. Sentences end after a token whose punctuation is . ? or ! and at a speaker change (e21_split_counts.py's rule).
@@ -33,9 +36,11 @@ The final segmentation rule (README, Data):
    speaker differs from that sentence's and is the next timed sentence's speaker ("Thanks, John." before an answer):
    then it joins the next one. The first ones of a call join the next.
 3. Units that an entity crosses are joined, so that no entity is ever cut.
-4. A boundary between two units lies in the pause between them, at most 0.5 s before the next unit's first token and
-   at most 1.2 s after the previous unit's last token: the rest of a longer pause belongs to no window (it may hold
-   untranscribed sound). The call's last unit ends 1.2 s after its last token.
+4. A boundary between two units lies at the quietest 10 ms frame of the pause between them (log energy smoothed
+   over 50 ms; the middle of the pause when it is shorter than 50 ms), at most 0.5 s before the next unit's first
+   token and at most 1.2 s after the previous unit's last token: the rest of a longer pause belongs to no window (it
+   may hold untranscribed sound). The call's last unit ends 1.2 s after its last token. Aligned times are first
+   clamped between the ConEC-timed tokens around them.
 5. A unit longer than 29.5 s is trimmed when its words end at least 0.5 s before the limit (the rest is a pause) and
    split otherwise, at the best pauses between its tokens (longest pause first; pieces under 3 s are avoided), never
    inside an entity. At a pause longer than 2.4 s the left piece ends 1.2 s after its last token.
@@ -49,6 +54,7 @@ import ast
 import collections
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -101,6 +107,19 @@ def audio_seconds(path):
         return w.getnframes() / w.getframerate()
 
 
+def call_energy(path, smooth=5):
+    """Log energy (dB) of a 16-bit mono wav per 10 ms frame, smoothed over `smooth` frames (50 ms), so that the
+    short closure of a stop consonant inside a word is not taken for a pause."""
+    import numpy as np
+    with wave.open(path) as w:
+        assert w.getsampwidth() == 2 and w.getnchannels() == 1, path
+        hop = w.getframerate() // 100
+        x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32)
+    n = len(x) // hop
+    db = 10 * np.log10((x[:n * hop].reshape(n, hop) ** 2).mean(axis=1) + 1.0)
+    return np.convolve(db, np.ones(smooth) / smooth, mode='same') if smooth > 1 else db
+
+
 def estimate_times(rows, audio_len, aligned=None):
     """(start, end) in seconds for every token, and whether ConEC timed it: ConEC's times where it has them, then
     the aligned times of align_untimed.py ({row: [start, end]}), estimated for the rest."""
@@ -108,12 +127,30 @@ def estimate_times(rows, audio_len, aligned=None):
     ts = [float(r[2]) if r[2].strip() else None for r in rows]
     te = [float(r[3]) if r[3].strip() else None for r in rows]
     conec = [t is not None for t in ts]
+    # the ConEC-timed tokens around each token bound its aligned time (align_untimed.py pads its windows by 0.3 s)
+    prev_end, next_start, last = [0.0] * n, [audio_len] * n, 0.0
+    for i in range(n):
+        prev_end[i] = last
+        if conec[i]:
+            last = te[i] if te[i] is not None else ts[i]
+    nxt = audio_len
+    for i in range(n - 1, -1, -1):
+        next_start[i] = nxt
+        if conec[i]:
+            nxt = ts[i]
     for k, (a_s, a_e) in (aligned or {}).items():
-        if ts[k] is None:
-            if te[k] is not None:  # ConEC knows its end: keep it
-                ts[k] = min(a_s - ALIGN_LEAD, te[k] - 0.05)
-            else:
-                ts[k], te[k] = a_s - ALIGN_LEAD, a_e
+        if conec[k]:
+            continue
+        lo, hi = prev_end[k], max(prev_end[k], next_start[k])
+        a_s = min(max(a_s - ALIGN_LEAD, lo), hi)
+        a_e = min(max(a_e, a_s), hi)
+        if te[k] is not None:  # ConEC knows its end: keep it
+            ts[k] = min(a_s, te[k] - 0.05)
+        else:
+            ts[k], te[k] = a_s, a_e
+    for k in range(n):  # a ConEC end without a start or an aligned time: start one natural duration before it
+        if ts[k] is None and te[k] is not None:
+            ts[k] = max(prev_end[k], te[k] - dur(rows[k][0]))
     s, e = [None] * n, [None] * n
     anchors = [i for i in range(n) if ts[i] is not None]
     for k, i in enumerate(anchors):
@@ -180,7 +217,9 @@ def estimate_times(rows, audio_len, aligned=None):
     return s, e, conec
 
 
-def build_call(fid, rows, wt, audio_len, aligned=None):
+def build_call(fid, rows, wt, audio_len, aligned=None, energy=None, rev_ids=None):
+    """energy: the call's smoothed log energy per 10 ms frame (cuts snap to its minimum in a pause); rev_ids: the
+    entity ids of Rev's own wer_tags for this call (to tell ConEC's re-tagged ids from Rev's)."""
     n = len(rows)
     s, e, timed = estimate_times(rows, audio_len, aligned)
 
@@ -196,6 +235,21 @@ def build_call(fid, rows, wt, audio_len, aligned=None):
             continue
         assert idx == list(range(idx[0], idx[-1] + 1)), (fid, eid, 'entity tokens not contiguous')
         core[eid] = (typ, idx[0], idx[-1] + 1)
+    # ConEC kept Rev's id beside its own re-tagged id on some spans: one entity per span, ConEC's id first
+    by_span = collections.defaultdict(list)
+    for eid, (typ, a, b) in core.items():
+        by_span[(a, b)].append(eid)
+    alt = {}
+    stats_dups = 0
+    for span, eids in by_span.items():
+        if len(eids) < 2:
+            continue
+        eids.sort(key=lambda x: (rev_ids is not None and x in rev_ids, int(x) if x.isdigit() else 0, x))
+        keep, drop = eids[0], eids[1:]
+        alt[keep] = [{'id': d, 'type': core[d][0]} for d in drop]
+        for d in drop:
+            del core[d]
+        stats_dups += len(drop)
 
     # 1. sentences (e21_split_counts.py)
     sents, cur = [], []
@@ -233,7 +287,8 @@ def build_call(fid, rows, wt, audio_len, aligned=None):
         pending = []
     if pending:  # a call without any timed token
         units.append(pending)
-    stats = collections.Counter(sentences=len(sents), untimed_sentences=sum(1 for x in sents if not any(timed[i] for i in x)))
+    stats = collections.Counter(sentences=len(sents), untimed_sentences=sum(1 for x in sents if not any(timed[i] for i in x)),
+                                duplicate_entities_dropped=stats_dups)
     # 3. join units that an entity crosses
     first_tok = [u[0] for u in units]
     unit_of = [0] * n
@@ -259,10 +314,27 @@ def build_call(fid, rows, wt, audio_len, aligned=None):
         for i in range(a + 1, b):
             inside_entity[i] = True
 
-    def boundary(i):
-        """Cut time before token i (0 < i < n): in the pause before it, at most LEAD before its start."""
-        gap = max(0.0, s[i] - e[i - 1])
-        return s[i] - min(gap / 2, LEAD)
+    cut_cache = {}
+
+    def cut(i):
+        """The cut before token i (0 < i < n): the quietest 10 ms frame between the end of token i - 1 and the start
+        of token i (the midpoint when there is no energy or no pause of 50 ms)."""
+        if i not in cut_cache:
+            lo, hi = e[i - 1], s[i]
+            c = (lo + hi) / 2
+            if energy is not None and hi - lo >= 0.05:
+                f0, f1 = int(math.ceil(lo * 100)), int(math.floor(hi * 100))
+                if f1 > f0 and f0 >= 0 and f1 <= len(energy):
+                    seg = energy[f0:f1]
+                    best = float(seg.min())
+                    cands = [f for f in range(f0, f1) if energy[f] <= best + 1e-6]
+                    f = min(cands, key=lambda f: abs((f + 0.5) / 100 - (lo + hi) / 2))
+                    c = (f + 0.5) / 100
+            cut_cache[i] = c
+        return cut_cache[i]
+
+    def boundary(i):  # where the window of the unit starting at token i starts
+        return max(cut(i), s[i] - LEAD)
 
     def win_start(i):
         return max(0.0, s[0] - LEAD) if i == 0 else boundary(i)
@@ -270,7 +342,7 @@ def build_call(fid, rows, wt, audio_len, aligned=None):
     def win_end(j):  # window end of a unit ending before token j
         if j == n:
             return min(audio_len, e[n - 1] + TAIL_PAUSE)
-        return min(boundary(j), e[j - 1] + TAIL_PAUSE)
+        return min(cut(j), e[j - 1] + TAIL_PAUSE)
 
     # 4-5. windows; trim or split the long units
     pieces = []  # (first, last + 1, t_start, t_end)
@@ -295,7 +367,7 @@ def build_call(fid, rows, wt, audio_len, aligned=None):
                 if inside_entity[i]:
                     continue
                 nxt = boundary(i)                       # the right piece starts here
-                end = min(nxt, e[i - 1] + TAIL_PAUSE)   # the left piece ends here (a long pause belongs to neither)
+                end = win_end(i)                        # the left piece ends here (a long pause belongs to neither)
                 if end - t0 > MAX_WIN or speech_end - nxt < 1.0:
                     continue
                 gap = max(0.0, s[i] - e[i - 1])
@@ -331,7 +403,10 @@ def build_call(fid, rows, wt, audio_len, aligned=None):
         for eid, (typ, x, y) in sorted(core.items(), key=lambda kv: kv[1][1]):
             if a <= x and y <= b:
                 text = ' '.join(r[0] for r in rows[x:y])
-                entities.append(dict(id=eid, type=typ, group=group_of(typ, text), s=x - a, e=y - a))
+                ent = dict(id=eid, type=typ, group=group_of(typ, text), s=x - a, e=y - a)
+                if eid in alt:
+                    ent['alt'] = alt[eid]
+                entities.append(ent)
             else:
                 assert y <= a or x >= b, (fid, eid, 'entity cut by a segment boundary')
         t0 = round(max(0.0, g['t_a'] - PREROLL), 3)
@@ -340,8 +415,13 @@ def build_call(fid, rows, wt, audio_len, aligned=None):
         out.append(dict(utt_id=f'{fid}_{k:04d}', call=fid, speaker=g['spk'], t0=t0, t1=t1, words=words, punct=punct,
                         ref=' '.join(w + p for w, p in zip(words, punct)), rows=[a, b],
                         untimed=sum(1 for i in range(a, b) if not timed[i]), entities=entities))
-    # invariants: every token once, windows in order
+    # invariants: every token once, inside its own window (within 30 ms: at crosstalk the aligner can put a token
+    # after the next speaker's ConEC start, and clamping then leaves its 20 ms minimum length overlapping it)
     assert [x for o in out for x in range(*o['rows'])] == list(range(n))
+    for o in out:
+        for i in range(*o['rows']):
+            if not (o['t0'] - 0.03 <= s[i] and e[i] <= o['t1'] + 0.03):
+                stats['tokens_outside_window'] += 1
     for p, q in zip(out, out[1:]):
         assert q["t0"] >= p["t1"] - PREROLL - 2e-3, (fid, p['utt_id'], q['utt_id'], 'windows overlap')
     stats['units'] = len(units)
@@ -354,7 +434,8 @@ def main():
     ap.add_argument('--raw', default='data/earnings21/raw')
     ap.add_argument('--out', default='data/earnings21')
     ap.add_argument('--align', default='data/earnings21/align', help="align_untimed.py's output folder")
-    ap.add_argument('--no-align', action='store_true', help='estimate every untimed token (the first version)')
+    ap.add_argument('--no-align', action='store_true', help='estimate every untimed token instead of using aligned times')
+    ap.add_argument('--no-energy', action='store_true', help='cut at the middle of a pause instead of its quietest point')
     args = ap.parse_args()
     meta = {r['file_id']: r for r in csv.DictReader(open(os.path.join(args.raw, 'meta/earnings21-file-metadata.csv')))}
     eval10 = {r['file_id'] for r in csv.DictReader(open(os.path.join(args.raw, 'probe/eval10-file-metadata.csv')))}
@@ -374,7 +455,12 @@ def main():
             with open(os.path.join(args.align, fid + '.json'), encoding='utf-8') as f:
                 aligned = {int(k): v for k, v in json.load(f)['times'].items()}
             assert all(0 <= k < len(rows) and not rows[k][2].strip() for k in aligned), (fid, 'aligned rows do not match')
-        segs, st = build_call(fid, rows, wt, audio_len, aligned)
+        energy = None if args.no_energy else call_energy(os.path.join(args.raw, 'audio', fid + '.wav'))
+        rev_path = os.path.join(args.raw, 'rev/wer_tags', fid + '.wer_tag.json')
+        rev_ids = set(json.load(open(rev_path, encoding='utf-8'))) if os.path.exists(rev_path) else None
+        if rev_ids is None:
+            print(f'[manifest] {fid}: no Rev wer_tags file; duplicate spans keep their lowest id', flush=True)
+        segs, st = build_call(fid, rows, wt, audio_len, aligned, energy, rev_ids)
         st['aligned_tokens'] = len(aligned or {})
         sp = split_of[fid]
         for g in segs:
