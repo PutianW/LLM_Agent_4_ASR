@@ -1,0 +1,15 @@
+# Agent v1: as v0 (E2 (b), the five core tools, the full harness, budget 8) with prompt v1.
+# harness (output contract, evidence rule, CTC check) and a budget of 8 tool calls.
+system: agent
+prompt: v1          # agent/prompts.py system_prompt(): candidates include unmarked names; look up before editing
+frontend: cache/frontend/{split}.jsonl
+llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
+tools: [listen_full, listen_span, verify, lookup_terms, search_docs]
+budget: 8
+theta: 0.5          # word confidence below which a word is marked; provisional, tuned on dev on 11-26
+tau: -10.0          # CTC check: keep an edit when verify's delta >= tau; provisional (OWSM prefers its own output:
+                    # a correct name fix scored -7 on dev, a nonsense edit -76), tuned on dev on 11-26
+evidence_rule: true
+ctc_check: true
+fake_tools: false
+concurrency: 16

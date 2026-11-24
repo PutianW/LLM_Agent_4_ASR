@@ -13,7 +13,7 @@ import json
 import time
 
 from agent.harness import decide
-from agent.prompts import FINAL, REPAIR, SYSTEM, segment_prompt, tool_message
+from agent.prompts import FINAL, REPAIR, SYSTEM_V0, segment_prompt, system_prompt, tool_message
 from agent.schema import FINAL_SCHEMA, validate
 from agent.tools import OUTAGE_S, Outage, openai_tools
 
@@ -59,7 +59,9 @@ def _usage(tokens, resp):
 def run_segment(rec, llm, tools, cfg):
     t_start = time.time()
     uid, words = rec['utt_id'], rec['words']
-    msgs = [{'role': 'system', 'content': SYSTEM.format(budget=cfg['budget'])},
+    system = (SYSTEM_V0.format(budget=cfg['budget']) if cfg.get('prompt', 'v1') == 'v0'
+              else system_prompt(cfg['tools'], cfg['budget']))
+    msgs = [{'role': 'system', 'content': system},
             {'role': 'user', 'content': segment_prompt(rec, cfg['theta'])}]
     tool_defs = openai_tools(cfg['tools']) if cfg['tools'] else None
     tool_log, cache, tokens, n_calls, steps = [], {}, {'prompt': 0, 'completion': 0}, 0, 0

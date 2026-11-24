@@ -8,7 +8,70 @@ h0's word indices, which are also candidate edits.
 import json
 import re
 
-SYSTEM = """You correct errors in names and domain terms (people, companies, products, places, financial terms) in \
+INTRO = """You correct errors in names and domain terms (people, companies, products, places, financial terms) in \
+the automatic transcript of one segment of a company's earnings call.
+
+The transcript h0 comes from a speech recognizer. Its words are numbered from 0; a word marked * has low confidence \
+or the recognizer's alternatives disagree there. Misrecognized names are often NOT marked: the recognizer can be sure \
+of a wrong name."""
+
+TOOL_LINES = {
+    'listen_full': "- listen_full: a second recognizer (Whisper) transcribes the whole segment again.",
+    'listen_span': "- listen_span: Whisper transcribes the audio of a span of h0 (with a little context). With hints \
+it may write a hint word it did not hear, so hinted output is no evidence for its own hints: listen without hints first.",
+    'verify': "- verify: scores an edit against the audio with the first recognizer; delta is the edited sentence's \
+log-likelihood minus h0's. That recognizer prefers its own output, so a correct name it misheard usually scores between \
+about -20 and 0; far below -20, the audio does not support the edit.",
+    'lookup_terms': "- lookup_terms: the words of this call's word list (names and terms from its documents; it also \
+holds distractors) closest to a span of h0 in spelling or sound.",
+    'search_docs': "- search_docs: passages of this call's slides, press releases and participant list for a query.",
+}
+
+def rules(tools, budget):
+    out = ["Rules:"]
+    if tools:
+        out.append("- Only change words when a tool result supports the new words: they must appear in a lookup, "
+                   "transcript or document result of this segment, or where the recognizer's alternatives differ from "
+                   "h0. An alternative that merely differs from h0 is not enough: alternatives are often worse than h0. "
+                   "Shortening or deleting needs a transcript or alternative that has the shorter text at that place.")
+    else:
+        out.append("- Only change words to what a recognizer alternative has at that place; alternatives are often "
+                   "worse than h0, so abstain unless one clearly fixes a name or term.")
+    out.append("- Never rewrite style, grammar, numbers, punctuation or common words; fix names and terms only.")
+    if tools:
+        out.append(f"- You have at most {budget} tool calls. Stop calling tools when you have checked the candidates "
+                   "or nothing looks wrong.")
+    out.append("- When you stop, you will be asked for your final answer: at most 3 edits over h0's word indices "
+               "(w_start inclusive, w_end exclusive, replacement of at most 4 words), or abstain.")
+    return '\n'.join(out)
+
+
+def procedure(tools):
+    steps = ["List the candidate spans: every name or term in h0 (people, companies, products, places; usually "
+             "capitalized), and marked (*) words that could be part of one."]
+    if 'lookup_terms' in tools:
+        steps.append("Call lookup_terms on each candidate span, the most doubtful first. A list word spelled "
+                     "differently but sounding alike is a likely correction; look up a span before you edit it.")
+    elif 'search_docs' in tools:
+        steps.append("Search the call's documents for the candidates (search_docs) to find the right spelling.")
+    checks = [t for t in ('listen_span', 'listen_full', 'verify') if t in tools]
+    if checks:
+        steps.append("Check a likely correction against the audio with " + ' or '.join(checks) + ".")
+    steps.append("Propose an edit only when the results support it; leave everything else unchanged.")
+    return "How to work:\n" + '\n'.join(f"{k}. {x}" for k, x in enumerate(steps, 1))
+
+
+def system_prompt(tools, budget):
+    """Agent prompt v1 for the tools it has (E3 runs it with fewer tools, or none)."""
+    if not tools:
+        return INTRO + "\n\nYou have no tools: decide from h0, its marks and the recognizer's alternatives.\n\n" \
+            + rules(tools, budget)
+    return (INTRO + "\n\nYou can call tools to collect evidence:\n" + '\n'.join(TOOL_LINES[t] for t in tools)
+            + "\n\n" + procedure(tools) + "\n\n" + rules(tools, budget))
+
+
+# agent v0's prompt (kept so that the v0 run can be reproduced)
+SYSTEM_V0 = """You correct errors in names and domain terms (people, companies, products, places, financial terms) in \
 the automatic transcript of one segment of a company's earnings call.
 
 The transcript h0 comes from a speech recognizer. Its words are numbered from 0; a word marked * has low confidence \
