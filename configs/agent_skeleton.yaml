@@ -1,0 +1,15 @@
+# Agent v0 skeleton (E2 (b) ReAct + the full harness) with FAKE tools: no tool server yet. The ASR tools return
+# stand-ins (an n-best alternative as the Whisper transcript, delta 0 for verify) and the knowledge tools fakes, so
+# the numbers of this config say nothing about the agent; it tests the loop, the contract and the records.
+system: agent
+frontend: cache/frontend/{split}.jsonl
+llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
+tools: [listen_full, listen_span, verify, lookup_terms, search_docs]
+budget: 8
+theta: 0.5          # word confidence below which a word is marked (to be tuned on dev)
+tau: 0.0            # CTC check: keep an edit when verify's delta >= tau (to be tuned on dev)
+evidence_rule: true
+ctc_check: true
+fake_tools: true
+real_kb: false
+concurrency: 16

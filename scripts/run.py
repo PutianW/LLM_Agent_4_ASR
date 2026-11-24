@@ -3,7 +3,9 @@
 Usage (long runs from a tmux window through scripts/tmux_run.sh):
   python -I scripts/run.py --system b0 --split dev --config configs/b0.yaml [--run-id ID] [--limit N]
 
-Systems: b0 copies h0 from the front-end cache (cache/frontend/<split>.jsonl); b1q, b1f and agent come later.
+Systems: b0 copies h0 from the front-end cache (cache/frontend/<split>.jsonl); agent runs the ReAct agent
+(agent/react.py) over vLLM, with the tool server or, while that is not built, fake tools (config `fake_tools: true`);
+b1q and b1f come later. Run the agent from the llm env (/opt/p10/venvs/llm), b0 from either.
 Writes exp/<run_id>/outputs.jsonl, one record per segment in manifest order:
   utt_id, hyp (the final hypothesis), h0, edits ([{w_start, w_end, replacement}] over h0's words), abstain,
   proposed (every edit the system proposed, with its checks; agent only), tool_calls, tokens, latency_s
@@ -22,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts.runlib import (JsonlWriter, ROOT, SPLITS, TEST_SPLITS, done_ids, get_logger, git_describe,  # noqa: E402
                             load_config, make_run_id, manifest, read_jsonl, write_results)
 
-SYSTEMS = ('b0',)
+SYSTEMS = ('b0', 'agent')
 
 
 def frozen():
@@ -34,6 +36,32 @@ def frozen():
 def run_b0(seg, fe):
     return {'utt_id': seg['utt_id'], 'hyp': fe['h0'], 'h0': fe['h0'], 'edits': [], 'abstain': True, 'proposed': [],
             'tool_calls': [], 'tokens': {'prompt': 0, 'completion': 0}, 'latency_s': 0.0}
+
+
+def run_agent(todo, fe, cfg, writer, log, total, already):
+    """Segments in parallel (CLAUDE.md: 16-32 concurrent requests to vLLM), each written as soon as it is done. An
+    outage stops the run: the unfinished segments are not written, so a resume redoes them. Returns the exit code."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from agent.react import LLM, run_segment
+    from agent.tools import FakeTools, Outage, ToolClient
+    llm = LLM(cfg['llm']['url'], cfg['llm']['model'], log=log)
+    tools = FakeTools(fe, real_kb=cfg.get('real_kb', False)) if cfg.get('fake_tools') else ToolClient(log=log)
+    k = already
+    ex = ThreadPoolExecutor(cfg.get('concurrency', 16))
+    futs = [ex.submit(run_segment, fe[g['utt_id']], llm, tools, cfg) for g in todo]
+    try:
+        for f in as_completed(futs):
+            writer.write(f.result())
+            k += 1
+            if k % 50 == 0:
+                log.info('[progress] %d/%d', k, total)
+    except Outage as e:
+        log.error('[outage] %s; stopping without the unfinished segments (a resume redoes them)', e)
+        ex.shutdown(wait=False, cancel_futures=True)
+        return 3
+    ex.shutdown()
+    log.info('[retries] llm=%d tools=%d', llm.retries, getattr(tools, 'retries', 0))
+    return 0
 
 
 def main():
@@ -74,15 +102,24 @@ def main():
              len(todo))
     writer = JsonlWriter(out_path)
     t0 = time.time()
-    for k, g in enumerate(todo, 1):
-        writer.write(run_b0(g, fe[g['utt_id']]))
-        if (len(segs) - len(todo) + k) % 50 == 0:
-            log.info('[progress] %d/%d', len(segs) - len(todo) + k, len(segs))
+    if args.system == 'b0':
+        for k, g in enumerate(todo, 1):
+            writer.write(run_b0(g, fe[g['utt_id']]))
+            if (len(segs) - len(todo) + k) % 50 == 0:
+                log.info('[progress] %d/%d', len(segs) - len(todo) + k, len(segs))
+    else:
+        code = run_agent(todo, fe, cfg, writer, log, len(segs), len(segs) - len(todo))
+        if code:
+            writer.close()
+            return code
     writer.close()
     wall = time.time() - t0
     outputs = read_jsonl(out_path)
     counts = {'segments': len(segs), 'outputs': len(outputs), 'edited': sum(1 for o in outputs if o['edits']),
               'abstained': sum(1 for o in outputs if o['abstain']), 'tool_calls': sum(len(o['tool_calls']) for o in outputs),
+              'prompt_tokens': sum(o['tokens']['prompt'] for o in outputs),
+              'completion_tokens': sum(o['tokens']['completion'] for o in outputs),
+              'latency_s_mean': round(sum(o['latency_s'] for o in outputs) / max(1, len(outputs)), 2),
               'wall_s': round(wall, 1)}
     config = {'system': args.system, 'split': args.split, 'config_path': args.config, 'config': cfg, 'run_id': run_id,
               'code': git_describe(), 'frontend': str(fe_path.relative_to(ROOT))}
