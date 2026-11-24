@@ -24,7 +24,8 @@ outage. Spans index h0's words (the front end's `words`), half-open (CLAUDE.md, 
   search_docs {query}                   kb/rag.py: the top 3 passages of the call's documents.
 Responses are cached per (tool, utt_id, arguments) for the server's lifetime; a cached answer reports the original
 computation's latency and GPU time (and served_s), so a run's cost does not depend on which runs came before. A server
-failure is HTTP 500 (clients retry it as an outage); verify scores the replacement in h0's form (agent.schema.fit). GET /health returns {ok, models,
+failure is HTTP 500 (clients retry it as an outage); verify keeps the best delta over the replacement's case
+variants (as written, in h0's form, in h0's case pattern; agent.schema.case_variants). GET /health returns {ok, models,
 uptime_s, calls, cache, code}. The log has one line per call (tool, utt_id, ok, latency, GPU time); it never holds
 transcripts, words, passages or hints (CLAUDE.md, Logs that can be committed).
 The server runs the asr/ and kb/ code of the clone it started from: restart it after pulling a change to either.
@@ -236,17 +237,25 @@ class Tools:
         rep = args.get('replacement', '')
         if not isinstance(rep, str) or len(rep.split()) > MAX_REPLACEMENT_WORDS:
             raise ToolError(f'replacement must be a string of at most {MAX_REPLACEMENT_WORDS} words')
-        from agent.schema import fit
-        rep = fit(words, ws, we, rep)  # h0's case and punctuation: delta should measure the words, not their form
-        rep_words = rep.split()
-        edited = words[:ws] + rep_words + words[we:]
+        from agent.schema import case_variants
         lp, gpu = self.m.log_probs(utt_id, self.reg.cut(seg, seg['t0'], seg['t1'], self.m.owsm.sr))
         owsm = self.m.owsm
-        ids_h0, ids_ed = owsm.text_to_ids(' '.join(words)), owsm.text_to_ids(' '.join(edited))
+        ids_h0 = owsm.text_to_ids(' '.join(words))
         import torch
         with self.m.ctc_lock, torch.inference_mode():
             t = time.time()
-            lp_h0, lp_ed = owsm.ctc_logp(lp, ids_h0), owsm.ctc_logp(lp, ids_ed)
+            lp_h0 = owsm.ctc_logp(lp, ids_h0)
+            # case is not acoustic evidence: score the replacement as written, in h0's form and in h0's case pattern
+            # (with h0's punctuation) and keep the best; the harness applies the agent's own text
+            best = None
+            for variant in case_variants(words, ws, we, rep):
+                ids = owsm.text_to_ids(' '.join(words[:ws] + variant.split() + words[we:]))
+                v = owsm.ctc_logp(lp, ids)
+                if v is not None and (best is None or v > best[0]):
+                    best = (v, variant, ids)
+            lp_ed, rep, ids_ed = best if best else (None, rep, owsm.text_to_ids(' '.join(words[:ws] + rep.split() + words[we:])))
+            rep_words = rep.split()
+            edited = words[:ws] + rep_words + words[we:]
             new_conf = None
             if rep_words and lp_ed is not None:
                 grouped = owsm.words(ids_ed)

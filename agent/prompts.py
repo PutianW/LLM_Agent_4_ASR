@@ -110,19 +110,29 @@ def simple(w):
 
 
 def nbest_diffs(words, nbest, max_items=12):
-    """Differences of each n-best text from h0, ignoring case and punctuation: [(w_start, w_end, alternative)]."""
+    """Differences of each n-best text from h0, ignoring case and punctuation (punctuation-only tokens are not
+    aligned at all): [(w_start, w_end, alternative)] over h0's word indices."""
     from eval.edit_eval import lev_align
-    a = [simple(w) for w in words]
+    idx = [i for i, w in enumerate(words) if simple(w)]  # h0's content words and their indices
+    a = [simple(words[i]) for i in idx]
     out, seen = [], set()
+
+    def h0_pos(k):  # h0 index of content position k (an insertion point at the end maps to len(words))
+        return idx[k] if k < len(idx) else len(words)
+
     for alt in nbest:
-        b_words = alt['text'].split()
+        b_words = [w for w in alt['text'].split() if simple(w)]
         b = [simple(w) for w in b_words]
+        if b == a:
+            continue
         ops, _ = lev_align(a, b)
-        k, run = 0, None  # run: [w_start, w_end, alternative words]
+        k, run = 0, None  # run: [content start, content end, alternative words]
         for op, i, j in ops + [('C', len(a), None)]:
             if op == 'C':
                 if run:
-                    key = (run[0], run[1], ' '.join(run[2]))
+                    s0 = h0_pos(run[0])
+                    s1 = idx[run[1] - 1] + 1 if run[1] > run[0] else s0
+                    key = (s0, s1, ' '.join(run[2]))
                     if key not in seen:
                         seen.add(key)
                         out.append(key)
@@ -130,7 +140,8 @@ def nbest_diffs(words, nbest, max_items=12):
                 k = (i + 1) if i is not None else k
                 continue
             if run is None:
-                run = [i if i is not None else k, i if i is not None else k, []]
+                start = i if i is not None else k
+                run = [start, start, []]
             if op in ('S', 'D'):
                 run[1] = i + 1
                 k = i + 1

@@ -230,6 +230,18 @@ class Prompts(unittest.TestCase):
         self.assertIn((5, 6, 'Clint'), diffs)
         self.assertIn((8, 9, ''), diffs)
 
+    def test_punctuation_only_alternatives_are_no_differences(self):
+        w = 'the mosaic Company , Quint Freeland, A big'.split()
+        alts = [{'text': 'the mosaic Company -- Quint Freeland A big'}, {'text': 'the Mosaic company Quint Freeland a big'}]
+        self.assertEqual(nbest_diffs(w, alts), [])
+        self.assertEqual(nbest_diffs(w, [{'text': 'the mosaic Company Clint Freeland A big'}]), [(4, 5, 'Clint')])
+
+    def test_case_variants_for_verify(self):
+        w = 'the mosaic Company , Quint Freeland, A big'.split()
+        self.assertEqual(schema.case_variants(w, 1, 2, 'Mosaic'), ['Mosaic', 'mosaic'])
+        self.assertEqual(schema.case_variants(w, 4, 6, 'clint freeland'), ['Clint Freeland,', 'clint freeland,'])
+        self.assertEqual(schema.case_variants(w, 8, 8, 'and'), ['and'])
+
     def test_segment_prompt_marks(self):
         rec = {'words': WORDS, 'word_conf': [0.99] * 9, 'nbest': [{'text': ' '.join(WORDS)},
                                                                  {'text': 'Thank you , Jock . Clint Freeland is here'}]}

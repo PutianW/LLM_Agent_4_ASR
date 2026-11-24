@@ -56,6 +56,25 @@ def fit(words, s, t, replacement):
     return ' '.join(out)
 
 
+def case_variants(words, s, t, replacement):
+    """The spellings of a replacement that differ only in case, each with h0's trailing punctuation: as written, as
+    fit() writes it, and in the case pattern of the replaced words (each word lower-cased or capitalized like the h0 word
+    it replaces, when the counts match). verify scores them all, since case is no acoustic evidence."""
+    rw = replacement.split()
+    out = [fit(words, s, t, replacement)]
+    if rw and s < t:
+        span = words[s:t]
+        tail = SENTENCE_PUNCT.search(span[-1])
+        punct = lambda ws: ws[:-1] + [ws[-1] + tail.group(0)] if tail and not SENTENCE_PUNCT.search(ws[-1]) else ws  # noqa: E731
+        out.append(' '.join(punct(list(rw))))
+        if len(rw) == len(span):
+            pattern = [w[:1].upper() + w[1:] if h[:1].isupper() else w.lower() for w, h in zip(rw, span)]
+            out.append(' '.join(punct(pattern)))
+    else:
+        out.append(' '.join(rw))
+    return list(dict.fromkeys(out))
+
+
 def validate(answer, n_words, words=None):
     """(edits, problems): the well-formed edits of an answer, sorted by position, and why any were rejected. An
     answer that is not a dict with a list of edits is one problem; `abstain: true` keeps no edits. Given h0's `words`,

@@ -7,8 +7,8 @@ llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
 tools: [listen_full, listen_span, verify]
 budget: 8
 theta: 0.5          # word confidence below which a word is marked; provisional, tuned on dev on 11-26
-tau: -10.0          # CTC check: keep an edit when verify's delta >= tau; provisional (OWSM prefers its own output:
-                    # a correct name fix scored -7 on dev, a nonsense edit -76), tuned on dev on 11-26
+tau: -10.0          # CTC check: keep an edit when verify's delta >= tau; provisional, tuned on dev (OWSM prefers its
+                    # own output: correct name fixes score about -20 to 0, a nonsense edit far below)
 evidence_rule: true
 ctc_check: true
 fake_tools: false
