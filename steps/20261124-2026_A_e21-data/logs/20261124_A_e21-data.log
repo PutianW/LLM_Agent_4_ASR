@@ -1,0 +1,26 @@
+[step] e21 data downloads 2026-11-24T20:19:28+00:00
+Cloning into '/opt/p10/data/earnings21/downloads/ConEC'...
+Cloning into '/opt/p10/data/earnings21/downloads/speech-datasets'...
+Fetching 179 files: 100%|██████████| 179/179 [00:50<00:00,  3.54it/s]
+✓ Downloaded
+  path: /opt/p10/data/earnings21/downloads/hf_earnings21
+[exit] 0 2026-11-24T20:20:26+00:00
+[step] layout 2026-11-24T20:22:13+00:00
+path=/opt/p10/data/earnings21/downloads/hf_earnings21
+[source] ConEC 88440713d8b80dc4f19b225f6480237e78c379de
+[source] speech-datasets c05ab6fd8b4b627d123c922a22a39e993dd37635
+[layout] data/earnings21/raw/meta: 2 files, 20K
+[layout] data/earnings21/raw/probe: 1 files, 8.0K
+[layout] data/earnings21/raw/audio: 45 files, 4.3G
+[layout] data/earnings21/raw/conec_e21/ts: 44 files, 11M
+[layout] data/earnings21/raw/conec_e21/wt: 44 files, 2.5M
+[layout] data/earnings21/raw/conec_e21/contexts: 44 files, 452K
+[layout] data/earnings21/raw/conec_e21/names: 44 files, 180K
+[layout] data/earnings21/raw/conec_e21/pdfs: 66 files, 71M
+[layout] data/earnings21/raw/rev/nlp_references: 44 files, 7.9M
+[layout] data/earnings21/raw/rev/wer_tags: 44 files, 2.1M
+[run] e21_split_counts.py 2026-11-24T20:22:13+00:00
+dev {'core_raw': 1129, 'core_filtered': 1089, 'f_ORG': 483, 'f_PERSON': 323, 'sep_fin_abbrev': 27, 'f_LOC': 34, 'f_PRODUCT': 116, 'f_GPE': 133, 'drop_stopword': 12, 'segments': 688, 'seg_over_30s': 7, 'calls': 4, 'hours_x1000': 4054, 'sep_quarter': 1}
+testA {'core_raw': 2577, 'core_filtered': 2466, 'f_ORG': 1248, 'f_PERSON': 621, 'sep_fin_abbrev': 62, 'f_LOC': 105, 'f_PRODUCT': 110, 'f_GPE': 382, 'drop_stopword': 37, 'sep_quarter': 12, 'segments': 1820, 'seg_over_30s': 15, 'calls': 11, 'hours_x1000': 10320}
+testB {'core_raw': 6087, 'core_filtered': 5734, 'f_ORG': 2571, 'f_PERSON': 1746, 'f_GPE': 826, 'sep_fin_abbrev': 196, 'f_LOC': 274, 'f_PRODUCT': 317, 'segments': 4314, 'seg_over_30s': 84, 'calls': 29, 'hours_x1000': 24886, 'drop_stopword': 116, 'sep_quarter': 41}
+total {'core_raw': 9793, 'core_filtered': 9289, 'f_ORG': 4302, 'f_PERSON': 2690, 'sep_fin_abbrev': 285, 'f_LOC': 413, 'f_PRODUCT': 543, 'f_GPE': 1341, 'drop_stopword': 165, 'segments': 6822, 'seg_over_30s': 106, 'calls': 44, 'hours_x1000': 39260, 'sep_quarter': 54}
