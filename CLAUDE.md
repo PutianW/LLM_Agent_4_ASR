@@ -42,9 +42,9 @@ README.md (imported above) is the plan: what to build, and in which order. This 
   - **Tool server**, port 8100 (`asr/server.py`, FastAPI). It loads OWSM-CTC, Whisper and the RAG index once. On a 24 GB GPU, start it before vLLM; on the 48 GB GPU the order does not matter.
   - **vLLM**, port 8000:
     ```bash
-    vllm serve Qwen/Qwen2.5-7B-Instruct --enable-auto-tool-choice --tool-call-parser hermes --gpu-memory-utilization 0.5 --max-model-len 16384 --host 127.0.0.1 --port 8000
+    VLLM_USE_FLASHINFER_SAMPLER=0 vllm serve Qwen/Qwen2.5-7B-Instruct --enable-auto-tool-choice --tool-call-parser hermes --gpu-memory-utilization 0.5 --max-model-len 16384 --host 127.0.0.1 --port 8000
     ```
-    These flags are for the 48 GB `g6e.2xlarge`. On a 24 GB GPU, use 0.75 and 8192 instead, and `whisper-large-v3-turbo` in the tool server (README, Compute).
+    These flags are for the 48 GB `g6e.2xlarge`. On a 24 GB GPU, use 0.75 and 8192 instead, and `whisper-large-v3-turbo` in the tool server (README, Compute). `VLLM_USE_FLASHINFER_SAMPLER=0` makes vLLM sample with PyTorch: its default FlashInfer sampler is compiled with nvcc at first use, and the AMI has the NVIDIA driver but no CUDA toolkit, so vLLM crashes without it.
 
 ## Environments
 
