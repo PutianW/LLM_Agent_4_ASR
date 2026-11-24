@@ -1,0 +1,17 @@
+system: b1f
+split: dev
+config_path: configs/b1f.yaml
+config:
+  system: b1f
+  frontend: cache/frontend/{split}.jsonl
+  gemini:
+    model: gemini-3.8-flash
+    thinking_budget: 0
+    usd_per_m_input: 0.75
+    usd_per_m_output: 3.75
+  theta: 0.5
+  max_tokens: 2048
+  concurrency: 8
+run_id: 20261124-2331_b1f_dev_b1f
+code: f082105
+frontend: cache/frontend/dev.jsonl

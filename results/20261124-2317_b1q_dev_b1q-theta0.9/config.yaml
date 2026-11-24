@@ -1,0 +1,15 @@
+system: b1q
+split: dev
+config_path: configs/b1q.yaml
+config:
+  system: b1q
+  frontend: cache/frontend/{split}.jsonl
+  llm:
+    url: http://127.0.0.1:8000/v1
+    model: Qwen/Qwen2.5-7B-Instruct
+  theta: 0.9
+  max_tokens: 800
+  concurrency: 16
+run_id: 20261124-2317_b1q_dev_b1q-theta0.9
+code: 746173b
+frontend: cache/frontend/dev.jsonl

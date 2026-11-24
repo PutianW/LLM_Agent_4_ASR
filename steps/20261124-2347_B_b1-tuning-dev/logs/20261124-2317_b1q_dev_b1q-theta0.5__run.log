@@ -1,0 +1,20 @@
+2026-11-24 23:17:51 INFO p10: [code] 746173b
+2026-11-24 23:17:51 INFO p10: [run] 20261124-2317_b1q_dev_b1q-theta0.5 system=b1q split=dev config=configs/b1q.yaml limit=none
+2026-11-24 23:17:51 INFO p10: [resume] 0 of 704 segments already in /home/putian/LLM_Agent_4_ASR/exp/20261124-2317_b1q_dev_b1q-theta0.5/outputs.jsonl; 704 to run
+2026-11-24 23:20:03 INFO p10: [progress] 50/704
+2026-11-24 23:21:41 INFO p10: [progress] 100/704
+2026-11-24 23:23:20 INFO p10: [progress] 150/704
+2026-11-24 23:24:13 INFO p10: [progress] 200/704
+2026-11-24 23:24:56 INFO p10: [progress] 250/704
+2026-11-24 23:25:35 INFO p10: [progress] 300/704
+2026-11-24 23:26:06 INFO p10: [progress] 350/704
+2026-11-24 23:26:30 INFO p10: [progress] 400/704
+2026-11-24 23:26:54 INFO p10: [progress] 450/704
+2026-11-24 23:27:21 INFO p10: [progress] 500/704
+2026-11-24 23:27:56 INFO p10: [progress] 550/704
+2026-11-24 23:28:28 INFO p10: [progress] 600/704
+2026-11-24 23:29:04 INFO p10: [progress] 650/704
+2026-11-24 23:29:37 INFO p10: [progress] 700/704
+2026-11-24 23:29:38 INFO p10: [retries] llm=0
+2026-11-24 23:29:42 INFO p10: [metrics] split=dev segments=704 outputs=704 edited=467 abstained=237 tool_calls=0 prompt_tokens=1579278 completion_tokens=51591 thought_tokens=0 api_usd=0.0 latency_s_mean=16.01 retries=0 wall_s=707.3 entity_acc=0.7072 (n=1011, h0 0.6944) wer=0.0837 (h0 0.0787) entity_wer=0.2589 (h0 0.2698) raw_cased_entity_acc=0.5292 fixed=46 broken=33 worse_segments=213 better_segments=111
+[exit] 0 2026-11-24T23:29:42+00:00
