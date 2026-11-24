@@ -27,7 +27,7 @@ holds distractors) closest to a span of h0 in spelling or sound.",
     'search_docs': "- search_docs: passages of this call's slides, press releases and participant list for a query.",
 }
 
-def rules(tools, budget):
+def rules(tools, budget, version='v1'):
     out = ["Rules:"]
     if tools:
         out.append("- Only change words when a tool result supports the new words: they must appear in a lookup, "
@@ -41,18 +41,22 @@ def rules(tools, budget):
     if tools:
         out.append(f"- You have at most {budget} tool calls. Stop calling tools when you have checked the candidates "
                    "or nothing looks wrong.")
+    span = ("w_first and w_last, the first and the last word replaced" if version == 'v3'
+            else "w_start inclusive, w_end exclusive")
     out.append("- When you stop, you will be asked for your final answer: at most 3 edits over h0's word indices "
-               "(w_start inclusive, w_end exclusive, replacement of at most 4 words), or abstain.")
+               f"({span}, replacement of at most 4 words), or abstain.")
     return '\n'.join(out)
 
 
 SPAN_RULE = ("A span [w_start, w_end) covers h0 words w_start to w_end - 1: word 7 alone is [7, 8). Use only the "
              "words that may be wrong.")
+SPAN_RULE_V3 = ("A span is given by w_first and w_last, its first and its last word: word 7 alone is w_first 7, "
+                "w_last 7; words 7 and 8 are w_first 7, w_last 8. Use only the words that may be wrong.")
 
 
 def procedure(tools, version='v1'):
-    if version == 'v2':
-        return procedure_v2(tools)
+    if version in ('v2', 'v3'):
+        return procedure_v2(tools, version)
     steps = ["List the candidate spans: every name or term in h0 (people, companies, products, places; usually "
              "capitalized), and marked (*) words that could be part of one."]
     if 'lookup_terms' in tools:
@@ -67,9 +71,13 @@ def procedure(tools, version='v1'):
     return "How to work:\n" + '\n'.join(f"{k}. {x}" for k, x in enumerate(steps, 1))
 
 
-def procedure_v2(tools):
+def procedure_v2(tools, version='v2'):
     """v2 (tuned on dev): v1 lost correct names to 2-word spans copied from its lookups into one-word edits, which
-    delete a neighbour; and it hardly listened (listen_full in 5 of 704 dev segments)."""
+    delete a neighbour; and it hardly listened (listen_full in 5 of 704 dev segments). v3: v2's spans were still one
+    word too wide in 15 of the 18 right replacements it lost, so spans are given as first and last word (inclusive),
+    and the lookups start with the most doubtful candidates."""
+    v3 = version == 'v3'
+    span_rule = SPAN_RULE_V3 if v3 else SPAN_RULE
     steps = []
     if 'listen_full' in tools:
         steps.append("Call listen_full first and compare its transcript with h0: where they differ in a name or term, "
@@ -77,9 +85,11 @@ def procedure_v2(tools):
     cands = ("List the candidate spans: every name or term in h0 (people, companies, products, places; usually "
              "capitalized), and marked (*) words that could be part of one")
     steps.append(cands + (", and the places where listen_full differs from h0 in a name or term. " if 'listen_full'
-                          in tools else ". ") + SPAN_RULE)
+                          in tools else ". ") + span_rule)
     if 'lookup_terms' in tools:
-        steps.append("Call lookup_terms on each candidate span, the most doubtful first. A list word spelled "
+        first = (" (marked words" + (" and places where listen_full differs from h0" if 'listen_full' in tools else "")
+                 + "), then the other names") if v3 else ""
+        steps.append(f"Call lookup_terms on each candidate span, the most doubtful first{first}. A list word spelled "
                      "differently but sounding alike is a likely correction; look up a span before you edit it.")
     elif 'search_docs' in tools:
         steps.append("Search the call's documents for the candidates (search_docs) to find the right spelling.")
@@ -87,19 +97,20 @@ def procedure_v2(tools):
     if checks:
         steps.append("Check a likely correction against the audio with " + ' or '.join(checks) + ".")
     steps.append("Propose an edit only when the results support it; leave everything else unchanged. An edit "
-                 "replaces exactly the words of its span: h0 words of the span that the replacement leaves out are "
-                 "deleted.")
+                 "replaces exactly the words of its span" + (" (w_first to w_last)" if v3 else "") + ": h0 words of "
+                 "the span that the replacement leaves out are deleted.")
     return "How to work:\n" + '\n'.join(f"{k}. {x}" for k, x in enumerate(steps, 1))
 
 
 def system_prompt(tools, budget, version='v1'):
     """Agent prompt v1 or v2 for the tools it has (E3 runs it with fewer tools, or none)."""
     if not tools:
-        extra = ("\n- " + SPAN_RULE + " An edit replaces exactly the words of its span.") if version == 'v2' else ''
+        rule = {'v2': SPAN_RULE, 'v3': SPAN_RULE_V3}.get(version)
+        extra = ("\n- " + rule + " An edit replaces exactly the words of its span.") if rule else ''
         return INTRO + "\n\nYou have no tools: decide from h0, its marks and the recognizer's alternatives.\n\n" \
-            + rules(tools, budget) + extra
+            + rules(tools, budget, version) + extra
     return (INTRO + "\n\nYou can call tools to collect evidence:\n" + '\n'.join(TOOL_LINES[t] for t in tools)
-            + "\n\n" + procedure(tools, version) + "\n\n" + rules(tools, budget))
+            + "\n\n" + procedure(tools, version) + "\n\n" + rules(tools, budget, version))
 
 
 # agent v0's prompt (kept so that the v0 run can be reproduced)
@@ -137,6 +148,12 @@ FINAL_V2 = """Give your final answer now as JSON: {"abstain": true, "edits": []}
 alternative supports it"}]} with at most 3 edits. w_start/w_end index h0's words, w_end exclusive: word 7 alone is \
 w_start 7, w_end 8. The replacement takes the place of exactly those words; w_start == w_end inserts; an empty \
 replacement deletes."""
+
+FINAL_V3 = """Give your final answer now as JSON: {"abstain": true, "edits": []} to keep h0 unchanged, or \
+{"abstain": false, "edits": [{"w_first": i, "w_last": j, "replacement": "...", "evidence": "which tool result or \
+alternative supports it"}]} with at most 3 edits. w_first and w_last are the first and the last h0 word you replace: \
+word 7 alone is w_first 7, w_last 7. The replacement takes the place of exactly those words; an empty replacement \
+deletes them; to insert before word 7, use w_first 7, w_last 6."""
 
 FINAL_SENTENCE = """Give your final answer now: the corrected transcript of the whole segment, h0's words with \
 your corrections (h0 unchanged if nothing needs correcting). Reply with the transcript only: no word numbers, no marks, \
@@ -199,14 +216,19 @@ def low_conf(words, conf, diffs, theta):
     return {i for i in marks if i < len(words)}
 
 
-def segment_prompt(rec, theta, max_diffs=12):
-    """The user message for one segment, from its front-end record."""
+def segment_prompt(rec, theta, max_diffs=12, inclusive=False):
+    """The user message for one segment, from its front-end record (inclusive: alternatives over first-last word
+    ranges, for prompt v3)."""
     words = rec['words']
     diffs = nbest_diffs(words, rec['nbest'], max_diffs)  # the best entry differs from greedy h0 in 1 dev segment in 5
     marks = low_conf(words, rec['word_conf'], diffs, theta)
     numbered = ' '.join(f'{i}:{w}{"*" if i in marks else ""}' for i, w in enumerate(words))
     lines = [f'h0 ({len(words)} words):', numbered]
-    if diffs:
+    if diffs and inclusive:
+        lines.append('Alternatives from the recognizer (h0 words -> alternative):')
+        lines += [f'- words {s}-{e - 1} "{" ".join(words[s:e])}" -> "{alt}"' if e > s
+                  else f'- before word {s}: insert "{alt}"' for s, e, alt in diffs]
+    elif diffs:
         lines.append('Alternatives from the recognizer (h0 words [w_start, w_end) -> alternative):')
         lines += [f'- [{s}, {e}) "{" ".join(words[s:e])}" -> "{alt}"' for s, e, alt in diffs]
     else:

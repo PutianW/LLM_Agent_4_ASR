@@ -6,6 +6,7 @@ words w_start .. w_end - 1 by `replacement`, a string of at most 4 words: w_star
 which may not overlap, or abstains. FINAL_SCHEMA is the JSON schema of the agent's final answer (vLLM structured
 output); validate() checks an answer against the segment and returns the edits it keeps and the reasons for the rest.
 """
+import json
 import re
 
 MAX_EDITS = 3
@@ -33,6 +34,27 @@ FINAL_SCHEMA = {
     },
     'required': ['abstain', 'edits'],
 }
+
+
+FINAL_SCHEMA_V3 = json.loads(json.dumps(FINAL_SCHEMA))  # prompt v3: each edit's span as its first and last word
+_v3_item = FINAL_SCHEMA_V3['properties']['edits']['items']
+_v3_item['properties'] = {'w_first': {'type': 'integer', 'minimum': 0}, 'w_last': {'type': 'integer', 'minimum': -1},
+                          **{k: v for k, v in _v3_item['properties'].items() if k not in ('w_start', 'w_end')}}
+_v3_item['required'] = ['w_first', 'w_last', 'replacement']
+
+
+def from_inclusive(answer):
+    """A v3 final answer (spans as w_first and w_last, inclusive) in the contract's form [w_start, w_end)."""
+    if not isinstance(answer, dict) or not isinstance(answer.get('edits'), list):
+        return answer
+    edits = []
+    for e in answer['edits']:
+        if isinstance(e, dict) and ('w_first' in e or 'w_last' in e):
+            first, last = e.get('w_first'), e.get('w_last')
+            e = {**{k: v for k, v in e.items() if k not in ('w_first', 'w_last')}, 'w_start': first,
+                 'w_end': last + 1 if isinstance(last, int) else last}
+        edits.append(e)
+    return {**answer, 'edits': edits}
 
 
 def fit(words, s, t, replacement):

@@ -253,7 +253,40 @@ class Loop(unittest.TestCase):
         self.assertEqual(kept, [])  # no evidence for the new words
 
 
+    def test_v3_final_answer_in_first_last_form(self):
+        from agent.react import run_segment
+        cfg = {**self.cfg, 'prompt': 'v3'}
+        llm = _FakeLLM(['{"abstain": false, "edits": [{"w_first": 5, "w_last": 5, "replacement": "Clint"}]}'])
+        out = run_segment(self.rec, llm, _NoTools(), cfg)
+        self.assertEqual([(p['w_start'], p['w_end'], p['replacement']) for p in out['proposed']], [(5, 6, 'Clint')])
+
+
 class Prompts(unittest.TestCase):
+    def test_v3_inclusive_spans(self):
+        from agent.tools import inclusive_view, openai_tools, to_exclusive
+        t = openai_tools(['lookup_terms', 'verify'], inclusive=True)
+        self.assertEqual(t[0]['function']['parameters']['required'], ['w_first', 'w_last'])
+        self.assertNotIn('w_start', t[0]['function']['parameters']['properties'])
+        self.assertIn('w_first to w_last', t[0]['function']['description'])
+        self.assertEqual(t[1]['function']['parameters']['required'], ['w_first', 'w_last', 'replacement'])
+        self.assertEqual(openai_tools(['lookup_terms'])[0]['function']['parameters']['required'], ['w_start', 'w_end'])
+        self.assertEqual(to_exclusive({'w_first': 6, 'w_last': 6, 'hints': ['x']}),
+                         {'hints': ['x'], 'w_start': 6, 'w_end': 7})
+        self.assertEqual(to_exclusive({'w_first': 9, 'w_last': 8}), {'w_start': 9, 'w_end': 9})  # the gap before 9
+        self.assertEqual(to_exclusive({'query': 'x'}), {'query': 'x'})
+        self.assertEqual(inclusive_view({'span': [6, 7], 'covers': [4, 9], 'text': 'a'}),
+                         {'span': [6, 6], 'covers': [4, 8], 'text': 'a'})
+        ans = schema.from_inclusive({'abstain': False, 'edits': [{'w_first': 5, 'w_last': 5, 'replacement': 'Clint'}]})
+        self.assertEqual(ans['edits'], [{'replacement': 'Clint', 'w_start': 5, 'w_end': 6}])
+        rec = {'words': WORDS, 'word_conf': [0.9] * 9, 'nbest': [{'text': 'Thank you , Jock . Clint Freeland is here'}]}
+        self.assertIn('- words 5-5 "Quint" -> "Clint"', segment_prompt(rec, 0.5, inclusive=True))
+        self.assertIn('- [5, 6) "Quint" -> "Clint"', segment_prompt(rec, 0.5))
+        from agent.prompts import SPAN_RULE_V3, system_prompt
+        v3 = system_prompt(['listen_full', 'listen_span', 'verify', 'lookup_terms', 'search_docs'], 8, 'v3')
+        self.assertIn(SPAN_RULE_V3, v3)
+        self.assertIn('w_first and w_last, the first and the last word replaced', v3)
+        self.assertNotIn('[w_start, w_end)', v3)
+
     def test_nbest_diffs(self):
         diffs = nbest_diffs(WORDS, [{'text': 'Thank you , Jock . Clint Freeland is here'},
                                     {'text': 'Thank you , Jock . Quint Freeland is'}])

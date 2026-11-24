@@ -13,10 +13,10 @@ import json
 import time
 
 from agent.harness import decide
-from agent.prompts import (FINAL, FINAL_SENTENCE, FINAL_V2, REPAIR, SYSTEM_V0, segment_prompt, system_prompt,
-                           tool_message)
-from agent.schema import FINAL_SCHEMA, edits_from_sentence, sentence_of, validate
-from agent.tools import OUTAGE_S, Outage, openai_tools
+from agent.prompts import (FINAL, FINAL_SENTENCE, FINAL_V2, FINAL_V3, REPAIR, SYSTEM_V0, segment_prompt,
+                           system_prompt, tool_message)
+from agent.schema import FINAL_SCHEMA, FINAL_SCHEMA_V3, edits_from_sentence, from_inclusive, sentence_of, validate
+from agent.tools import OUTAGE_S, Outage, openai_tools, inclusive_view, to_exclusive
 
 LLM_URL = 'http://127.0.0.1:8000/v1'
 LLM_MODEL = 'Qwen/Qwen2.5-7B-Instruct'
@@ -63,9 +63,10 @@ def run_segment(rec, llm, tools, cfg):
     version = cfg.get('prompt', 'v1')
     system = (SYSTEM_V0.format(budget=cfg['budget']) if version == 'v0'
               else system_prompt(cfg['tools'], cfg['budget'], version))
+    inclusive = version == 'v3'  # the agent sees and gives spans as first and last word; the rest is [w_start, w_end)
     msgs = [{'role': 'system', 'content': system},
-            {'role': 'user', 'content': segment_prompt(rec, cfg['theta'])}]
-    tool_defs = openai_tools(cfg['tools']) if cfg['tools'] else None
+            {'role': 'user', 'content': segment_prompt(rec, cfg['theta'], inclusive=inclusive)}]
+    tool_defs = openai_tools(cfg['tools'], inclusive=inclusive) if cfg['tools'] else None
     tool_log, cache, tokens, n_calls, steps = [], {}, {'prompt': 0, 'completion': 0}, 0, 0
     while tool_defs and steps < cfg['budget'] + 2:
         steps += 1
@@ -82,6 +83,8 @@ def run_segment(rec, llm, tools, cfg):
                 args = json.loads(tc.function.arguments or '{}')
                 if not isinstance(args, dict):
                     raise ValueError('arguments are not an object')
+                if inclusive:
+                    args = to_exclusive(args)
             except ValueError as e:
                 args, res = None, {'ok': False, 'result': {'error': f'bad arguments: {e}'}, 'latency_s': 0.0,
                                    'gpu_s': 0.0, 'cache_hit': False}
@@ -102,7 +105,8 @@ def run_segment(rec, llm, tools, cfg):
             tool_log.append({'name': name, 'args': args, 'ok': bool(res.get('ok')), 'result': res.get('result'),
                              'latency_s': res.get('latency_s', 0.0), 'gpu_s': res.get('gpu_s', 0.0),
                              'cache_hit': bool(res.get('cache_hit'))})
-            msgs.append({'role': 'tool', 'tool_call_id': tc.id, 'content': tool_message(res.get('result'))})
+            shown = inclusive_view(res.get('result')) if inclusive else res.get('result')
+            msgs.append({'role': 'tool', 'tool_call_id': tc.id, 'content': tool_message(shown)})
         if n_calls >= cfg['budget']:
             break
     answer, problems, raw = None, ['no answer'], None
@@ -115,17 +119,19 @@ def run_segment(rec, llm, tools, cfg):
         answer, problems = {'abstain': not eds, 'edits': eds, 'sentence': sentence}, []
     # final answer: structured output, one repair attempt
     else:
-        msgs.append({'role': 'user', 'content': FINAL_V2 if version == 'v2' else FINAL})
+        msgs.append({'role': 'user', 'content': {'v2': FINAL_V2, 'v3': FINAL_V3}.get(version, FINAL)})
     for attempt in range(2 if answer is None else 0):
         resp = llm.chat(messages=msgs, temperature=0.0, max_tokens=cfg.get('max_final_tokens', 400),
-                        response_format={'type': 'json_schema',
-                                         'json_schema': {'name': 'edits', 'schema': FINAL_SCHEMA}})
+                        response_format={'type': 'json_schema', 'json_schema': {
+                            'name': 'edits', 'schema': FINAL_SCHEMA_V3 if inclusive else FINAL_SCHEMA}})
         _usage(tokens, resp)
         raw = resp.choices[0].message.content or ''
         try:
             answer = json.loads(raw)
         except ValueError:
             answer = None
+        if inclusive:
+            answer = from_inclusive(answer)
         if not isinstance(answer, dict):
             answer, problems = None, ['the answer is not a JSON object']
         else:

@@ -57,9 +57,53 @@ ASR_TOOLS = ('listen_full', 'listen_span', 'verify')
 KB_TOOLS = ('lookup_terms', 'search_docs')
 
 
-def openai_tools(names):
-    """The `tools` argument of a chat completion for these tool names."""
-    return [{'type': 'function', 'function': {'name': n, **TOOL_SCHEMAS[n]}} for n in names]
+_SPAN_INCL = {
+    'w_first': {'type': 'integer', 'minimum': 0, 'description': 'index of the first h0 word of the span'},
+    'w_last': {'type': 'integer', 'minimum': -1, 'description': 'index of the last h0 word of the span (inclusive)'},
+}
+
+
+def _inclusive(schema):
+    """A tool schema with the span as its first and last word (prompt v3) instead of [w_start, w_end)."""
+    s = json.loads(json.dumps(schema))
+    params = s['parameters']
+    if 'w_start' in params['properties']:
+        rest = {k: v for k, v in params['properties'].items() if k not in ('w_start', 'w_end')}
+        params['properties'] = {**_SPAN_INCL, **rest}
+        params['required'] = ['w_first', 'w_last'] + [r for r in params.get('required', [])
+                                                      if r not in ('w_start', 'w_end')]
+    s['description'] = s['description'].replace('h0 words [w_start, w_end)', 'h0 words w_first to w_last')
+    return s
+
+
+def openai_tools(names, inclusive=False):
+    """The `tools` argument of a chat completion for these tool names (inclusive: spans as first and last word)."""
+    return [{'type': 'function', 'function': {'name': n, **(_inclusive(TOOL_SCHEMAS[n]) if inclusive
+                                                            else TOOL_SCHEMAS[n])}} for n in names]
+
+
+def to_exclusive(args):
+    """Arguments with an inclusive span (w_first, w_last) in the contract's form [w_start, w_end): the tool server,
+    the cache and the logs only ever see [w_start, w_end). w_last = w_first - 1 is the gap before w_first."""
+    if 'w_first' not in args and 'w_last' not in args:
+        return args
+    out = {k: v for k, v in args.items() if k not in ('w_first', 'w_last')}
+    first, last = args.get('w_first', args.get('w_last')), args.get('w_last', args.get('w_first'))
+    if isinstance(first, int) and isinstance(last, int):
+        return {**out, 'w_start': first, 'w_end': last + 1}
+    return {**out, 'w_start': first, 'w_end': last}  # not integers: the server answers with the error
+
+
+def inclusive_view(result):
+    """A tool result as an agent with inclusive spans sees it: 'span' and 'covers' as [first, last]."""
+    if not isinstance(result, dict):
+        return result
+    out = dict(result)
+    for k in ('span', 'covers'):
+        v = out.get(k)
+        if isinstance(v, list) and len(v) == 2 and all(isinstance(x, int) for x in v):
+            out[k] = [v[0], v[1] - 1]
+    return out
 
 
 class Outage(RuntimeError):
