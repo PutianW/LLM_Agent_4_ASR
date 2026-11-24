@@ -35,8 +35,8 @@ No scores (the tools are scored through the agent).
 - lookup_terms on dev's 627 h0 words with confidence below 0.5: 0.12 ms median per lookup (p95 0.61 ms), 3.1
   candidates on average.
 - Spot checks on dev h0 errors (by hand, not logged because the results are ConEC words): the right list word is
-  among the top 3 for misrecognized names such as the company name, a CEO's first name, an analyst's surname, and a
-  CFO's surname heard as "Gannon"; the RAG returns the right participant line for a person query.
+  among the top 3 for misrecognized names such as the company name, a CEO's first name, an analyst's surname and the
+  investor-relations head's surname; the RAG returns the right participant line for a person query.
 
 ## Cost
 
