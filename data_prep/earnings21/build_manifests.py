@@ -36,11 +36,11 @@ The final segmentation rule (README, Data):
    speaker differs from that sentence's and is the next timed sentence's speaker ("Thanks, John." before an answer):
    then it joins the next one. The first ones of a call join the next.
 3. Units that an entity crosses are joined, so that no entity is ever cut.
-4. A boundary between two units lies at the quietest 10 ms frame of the pause between them (log energy smoothed
-   over 50 ms; the middle of the pause when it is shorter than 50 ms), at most 0.5 s before the next unit's first
-   token and at most 1.2 s after the previous unit's last token: the rest of a longer pause belongs to no window (it
-   may hold untranscribed sound). The call's last unit ends 1.2 s after its last token. Aligned times are first
-   clamped between the ConEC-timed tokens around them.
+4. A boundary between two units lies in the pause between them, at most 0.5 s before the next unit's first token
+   (the middle of a pause up to 1 s) and at most 1.2 s after the previous unit's last token: the rest of a longer
+   pause belongs to no window (it may hold untranscribed sound). The call's last unit ends 1.2 s after its last
+   token. Aligned times are first clamped between the ConEC-timed tokens around them. (--energy cuts at the quietest
+   10 ms of the pause instead; on dev that gave a WER of 7.94% against 7.84%, so it is off.)
 5. A unit longer than 29.5 s is trimmed when its words end at least 0.5 s before the limit (the rest is a pause) and
    split otherwise, at the best pauses between its tokens (longest pause first; pieces under 3 s are avoided), never
    inside an entity. At a pause longer than 2.4 s the left piece ends 1.2 s after its last token.
@@ -317,11 +317,12 @@ def build_call(fid, rows, wt, audio_len, aligned=None, energy=None, rev_ids=None
     cut_cache = {}
 
     def cut(i):
-        """The cut before token i (0 < i < n): the quietest 10 ms frame between the end of token i - 1 and the start
-        of token i (the midpoint when there is no energy or no pause of 50 ms)."""
+        """The cut before token i (0 < i < n): in the pause before it, at most LEAD before its start (the middle of a
+        pause up to 1 s); with `energy`, the quietest 10 ms frame between the end of token i - 1 and the start of
+        token i instead."""
         if i not in cut_cache:
             lo, hi = e[i - 1], s[i]
-            c = (lo + hi) / 2
+            c = hi - min(max(0.0, hi - lo) / 2, LEAD)
             if energy is not None and hi - lo >= 0.05:
                 f0, f1 = int(math.ceil(lo * 100)), int(math.floor(hi * 100))
                 if f1 > f0 and f0 >= 0 and f1 <= len(energy):
@@ -435,7 +436,8 @@ def main():
     ap.add_argument('--out', default='data/earnings21')
     ap.add_argument('--align', default='data/earnings21/align', help="align_untimed.py's output folder")
     ap.add_argument('--no-align', action='store_true', help='estimate every untimed token instead of using aligned times')
-    ap.add_argument('--no-energy', action='store_true', help='cut at the middle of a pause instead of its quietest point')
+    ap.add_argument('--energy', action='store_true',
+                    help='cut at the quietest point of a pause (tried on dev: WER 7.94%% against 7.84%%; not used)')
     args = ap.parse_args()
     meta = {r['file_id']: r for r in csv.DictReader(open(os.path.join(args.raw, 'meta/earnings21-file-metadata.csv')))}
     eval10 = {r['file_id'] for r in csv.DictReader(open(os.path.join(args.raw, 'probe/eval10-file-metadata.csv')))}
@@ -455,7 +457,7 @@ def main():
             with open(os.path.join(args.align, fid + '.json'), encoding='utf-8') as f:
                 aligned = {int(k): v for k, v in json.load(f)['times'].items()}
             assert all(0 <= k < len(rows) and not rows[k][2].strip() for k in aligned), (fid, 'aligned rows do not match')
-        energy = None if args.no_energy else call_energy(os.path.join(args.raw, 'audio', fid + '.wav'))
+        energy = call_energy(os.path.join(args.raw, 'audio', fid + '.wav')) if args.energy else None
         rev_path = os.path.join(args.raw, 'rev/wer_tags', fid + '.wer_tag.json')
         rev_ids = set(json.load(open(rev_path, encoding='utf-8'))) if os.path.exists(rev_path) else None
         if rev_ids is None:
