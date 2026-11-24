@@ -61,7 +61,7 @@ def finish(rec, raw, tokens, t_start, usd=None, problems_extra=None):
     if not isinstance(answer, dict):
         edits, problems = [], ['the answer is not a JSON object']
     else:
-        edits, problems = validate(answer, len(rec['words']))
+        edits, problems = validate(answer, len(rec['words']), rec['words'])
     kept = [{k: e[k] for k in ('w_start', 'w_end', 'replacement')} for e in edits]
     out = {'utt_id': rec['utt_id'], 'hyp': ' '.join(apply(rec['words'], kept)), 'h0': rec['h0'], 'edits': kept,
            'abstain': not kept, 'answer_abstained': bool(isinstance(answer, dict) and answer.get('abstain')),

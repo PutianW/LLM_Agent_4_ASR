@@ -32,9 +32,10 @@ FINAL_SCHEMA = {
 }
 
 
-def validate(answer, n_words):
+def validate(answer, n_words, words=None):
     """(edits, problems): the well-formed edits of an answer, sorted by position, and why any were rejected. An
-    answer that is not a dict with a list of edits is one problem; `abstain: true` keeps no edits."""
+    answer that is not a dict with a list of edits is one problem; `abstain: true` keeps no edits. Given h0's `words`,
+    an edit that changes nothing (its replacement equals the span) is dropped too."""
     if not isinstance(answer, dict) or not isinstance(answer.get('edits', []), list):
         return [], ['the answer is not an object with an "edits" list']
     if answer.get('abstain') is True:
@@ -63,6 +64,9 @@ def validate(answer, n_words):
             continue
         if s == t and not rep.strip():
             problems.append(f'edit {k}: an empty insertion changes nothing')
+            continue
+        if words is not None and ' '.join(rep.split()) == ' '.join(words[s:t]):
+            problems.append(f'edit {k}: the replacement equals the span; it changes nothing')
             continue
         edits.append({'w_start': s, 'w_end': t, 'replacement': ' '.join(rep.split()),
                       **({'evidence': e['evidence']} if isinstance(e.get('evidence'), str) else {})})

@@ -136,7 +136,7 @@ def decide(rec, answer, tool_log, verify, cfg):
     verify(edit) -> a tool response {ok, result: {delta, ...}}; called for every well-formed proposed edit.
     Returns (final words, kept edits, proposed edits with their checks, contract problems)."""
     words = rec['words']
-    edits, problems = validate(answer, len(words))
+    edits, problems = validate(answer, len(words), words)
     srcs = evidence_sources(rec, tool_log)
     proposed = []
     for ed in edits:

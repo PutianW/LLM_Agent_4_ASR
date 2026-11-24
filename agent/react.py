@@ -112,7 +112,7 @@ def run_segment(rec, llm, tools, cfg):
         raw = resp.choices[0].message.content or ''
         try:
             answer = json.loads(raw)
-            _, problems = validate(answer, len(words))
+            _, problems = validate(answer, len(words), words)
         except ValueError:
             answer, problems = None, ['the answer is not JSON']
         if answer is not None and not problems:

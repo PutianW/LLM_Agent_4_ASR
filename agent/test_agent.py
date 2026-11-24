@@ -37,6 +37,12 @@ class Contract(unittest.TestCase):
         self.assertEqual(len(edits), 1)
         self.assertIn('overlaps', problems[0])
 
+    def test_noop_edit_dropped(self):
+        edits, problems = schema.validate({'abstain': False, 'edits': [
+            {'w_start': 3, 'w_end': 4, 'replacement': 'Jock'}, {'w_start': 5, 'w_end': 6, 'replacement': 'Clint'}]}, 9, WORDS)
+        self.assertEqual([e['replacement'] for e in edits], ['Clint'])
+        self.assertIn('changes nothing', problems[0])
+
     def test_apply(self):
         out = schema.apply(WORDS, [{'w_start': 3, 'w_end': 4, 'replacement': 'Joc'},
                                    {'w_start': 5, 'w_end': 5, 'replacement': 'and'},

@@ -18,6 +18,11 @@ or the recognizer's alternatives disagree there. You can call tools to collect e
 - lookup_terms: the closest words of this call's word list (names and terms from its documents) to a span;
 - search_docs: passages of this call's slides, press releases and participant list.
 
+How to work:
+1. From the marked (*) words and the alternatives, pick the spans that could be a misrecognized name or term.
+2. For each, call lookup_terms on its span. If a list word is a plausible correct spelling, check it: listen_span on the span (you may give the candidate as a hint) or verify with the edit.
+3. Propose an edit only when the tool results support it. An alternative that merely differs from h0 is not enough: alternatives are often worse than h0.
+
 Rules:
 - Only change words when the evidence supports the new words: they appear in the alternatives, in a transcript from \
 listen_full or listen_span, in the word list, or in the documents. Words you put in a tool's hints are not evidence \
