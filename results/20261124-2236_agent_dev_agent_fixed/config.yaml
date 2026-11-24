@@ -1,0 +1,25 @@
+system: agent
+split: dev
+config_path: configs/agent_fixed.yaml
+config:
+  system: agent
+  flow: fixed
+  frontend: cache/frontend/{split}.jsonl
+  llm:
+    url: http://127.0.0.1:8000/v1
+    model: Qwen/Qwen2.5-7B-Instruct
+  tools:
+  - listen_full
+  - listen_span
+  - verify
+  - lookup_terms
+  - search_docs
+  theta: 0.5
+  tau: -10.0
+  evidence_rule: true
+  ctc_check: true
+  fake_tools: false
+  concurrency: 16
+run_id: 20261124-2236_agent_dev_agent_fixed
+code: dfe3e90
+frontend: cache/frontend/dev.jsonl
