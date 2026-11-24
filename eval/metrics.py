@@ -51,19 +51,25 @@ def _normalizer():
 
 
 REPEATED_PERIODS = re.compile(r'\.{2,}')
-DOTTED_ABBREV = re.compile(r'\b((?:[A-Za-z]\.){2,})')
+DOTTED_ABBREV = re.compile(r'\b((?:[A-Za-z]\.)+[A-Za-z])\.?(?!\w)')  # U.S. and U.S (OWSM can drop the last period)
+AMPERSAND = re.compile(r'(?<=\w)\s*&\s*(?=\w)')
 
 
 def clean(text):
     """Formatting-only clean-ups made before Whisper's normalizer, the same for references and hypotheses:
     - HTML entities are unescaped (OWSM sometimes writes "P&amp;L");
-    - dotted letter abbreviations lose their periods ("U.S." -> "US"): the references write "US" and OWSM writes
-      "U.S.", which the normalizer would make "us" and "u s";
+    - dotted letter abbreviations lose their periods ("U.S." and "U.S" -> "US"): the references write "US" and OWSM
+      writes "U.S.", which the normalizer would make "us" and "u s";
+    - "&" between words is read "and" ("R&D" = "R and D", "Johnson & Johnson" = "Johnson and Johnson"): the
+      normalizer deletes "&" but keeps a spoken "and";
+    - typographic apostrophes become ASCII ones;
     - repeated periods, and the ellipsis character, become one period: the normalizer turns the second of two periods
       into a word ("2019.." -> "2019 ."), OWSM writes a period at the end of its window even after a sentence's own,
       and an ellipsis left on a number word stops Whisper's number normalization."""
     import html
     text = html.unescape(text).replace('\u2026', '.')  # an ellipsis character counts as periods
+    text = text.replace('\u2019', "'").replace('\u2018', "'")  # typographic apostrophes
+    text = AMPERSAND.sub(' and ', text)  # the normalizer deletes "&": read it as spoken
     text = DOTTED_ABBREV.sub(lambda m: m.group(1).replace('.', '') + ' ', text)
     return REPEATED_PERIODS.sub('.', text)
 

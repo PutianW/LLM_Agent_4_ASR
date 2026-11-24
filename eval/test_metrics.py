@@ -87,6 +87,15 @@ class Normalization(unittest.TestCase):
         self.assertEqual(words, M.norm('twenty five Acme stores'))
         self.assertEqual(words[spans[0][1]:spans[0][2]], ['acme'])
 
+    def test_ampersand_apostrophes_and_abbreviations_without_final_period(self):
+        self.assertEqual(M.norm('Johnson & Johnson'), M.norm('Johnson and Johnson'))
+        self.assertEqual(M.norm('R&D and Q&A'), M.norm('R and D and Q and A'))
+        self.assertEqual(M.norm('the U.S wholesale market'), M.norm('the US wholesale market'))
+        self.assertEqual(M.norm('U.S.-based'), ['us', 'based'])
+        self.assertEqual(M.raw_words('McDonald\u2019s'), ["McDonald's"])
+        self.assertEqual(M.norm('a 1.5% rise'), M.norm('a 1.5% rise'))  # decimals untouched
+        self.assertEqual(M.norm('end. A new'), ['end', 'a', 'new'])
+
     def test_raw_words(self):
         self.assertEqual(M.raw_words("Thanks, O'Rourke. <inaudible> U.S. 8-K."), ['Thanks', "O'Rourke", 'US', '8-K'])
 
