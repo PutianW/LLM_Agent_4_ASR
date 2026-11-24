@@ -1,7 +1,7 @@
 """One entry point for the systems (CLAUDE.md, Code to build).
 
 Usage (long runs from a tmux window through scripts/tmux_run.sh):
-  python -I scripts/run.py --system b0 --split dev --config configs/b0.yaml [--run-id ID] [--limit N]
+  python -I scripts/run.py --system b0 --split dev --config configs/b0.yaml [--run-id ID] [--limit N] [--set KEY=VALUE]
 
 Systems: b0 copies h0 from the front-end cache (cache/frontend/<split>.jsonl); agent runs the ReAct agent
 (agent/react.py) over vLLM with the tool server (or fake tools, config `fake_tools: true`); b1q and b1f are the
@@ -99,10 +99,22 @@ def main():
     ap.add_argument('--config', required=True)
     ap.add_argument('--run-id')
     ap.add_argument('--limit', type=int, default=0, help='first N segments only (tests)')
+    ap.add_argument('--set', action='append', default=[], metavar='KEY=VALUE',
+                    help='override a top-level config value (YAML), e.g. --set theta=0.3; tags the run_id')
     args = ap.parse_args()
     log = get_logger()
     cfg = load_config(args.config)
-    run_id = args.run_id or make_run_id(args.system, args.split, args.config, f'lim{args.limit}' if args.limit else '')
+    import yaml
+    tags = []
+    for kv in args.set:
+        key, _, value = kv.partition('=')
+        if key not in cfg:
+            raise SystemExit(f'--set {key}: no such key in {args.config}')
+        cfg[key] = yaml.safe_load(value)
+        tags.append(f'{key}{value}')
+    if args.limit:
+        tags.append(f'lim{args.limit}')
+    run_id = args.run_id or make_run_id(args.system, args.split, args.config, '-'.join(tags))
     run_dir = ROOT / 'exp' / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     code_at_start = git_describe()
