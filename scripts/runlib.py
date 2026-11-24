@@ -101,9 +101,21 @@ class JsonlWriter:
         self.f.close()
 
 
+def manifest_path(split):
+    return ROOT / 'data' / 'earnings21' / f'{split}.jsonl'
+
+
 def manifest(split):
-    path = ROOT / 'data' / 'earnings21' / f'{split}.jsonl'
-    return read_jsonl(path)
+    return read_jsonl(manifest_path(split))
+
+
+def file_sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
 
 
 def write_results(run_id, config, metrics):

@@ -18,7 +18,8 @@ Writes cache/frontend/<split>.jsonl (or --out), one record per segment, in manif
   nbest        up to `nbest` distinct texts from a CTC prefix beam search, rescored with their exact CTC
                log-likelihood and sorted by it, best first: [{text, logp}]
   n_frames, decode_s
-A <split>.meta.json beside the output records the config; a later run with another config refuses to append.
+A <split>.meta.json beside the output records the config and the manifest's SHA-256; a later run with another config
+or manifest refuses to append (move the old decode aside first).
 
 espnet's own CTC prefix search (Speech2Text.__call__ on a CTC-only model) scores the whole 50k vocabulary at every
 output step and took 4-7 s per segment on the L40S; the frame-synchronous prefix beam search here prunes each frame
@@ -38,8 +39,8 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
-from scripts.runlib import (JsonlWriter, SPLITS, done_ids, get_logger, git_describe, load_config,  # noqa: E402
-                            make_run_id, manifest)
+from scripts.runlib import (JsonlWriter, SPLITS, done_ids, file_sha256, get_logger, git_describe,  # noqa: E402
+                            load_config, make_run_id, manifest, manifest_path)
 
 NEG = -1e30
 
@@ -280,14 +281,18 @@ def main():
     out = Path(args.out or Path(cfg['out_dir']) / f'{args.split}.jsonl')
     out.parent.mkdir(parents=True, exist_ok=True)
     meta_path = out.with_name(out.stem + '.meta.json')
+    man_sha = file_sha256(manifest_path(args.split))
     if meta_path.exists():
         old = json.loads(meta_path.read_text())
-        if old['config'] != cfg:
-            log.error('[stop] %s was written with another config; move it aside before decoding again', out)
+        if old['config'] != cfg or old.get('manifest_sha256') != man_sha:
+            log.error('[stop] %s was written with another config or manifest; move it aside before decoding again', out)
             return 2
+    elif out.exists() and out.stat().st_size > 0:
+        log.error('[stop] %s exists without %s; move it aside before decoding again', out, meta_path.name)
+        return 2
     else:
-        meta_path.write_text(json.dumps({'config': cfg, 'config_path': args.config, 'run_id': run_id,
-                                         'code': git_describe()}, indent=1) + '\n')
+        meta_path.write_text(json.dumps({'config': cfg, 'config_path': args.config, 'manifest_sha256': man_sha,
+                                         'run_id': run_id, 'code': git_describe()}, indent=1) + '\n')
 
     segs = manifest(args.split)
     if args.limit:

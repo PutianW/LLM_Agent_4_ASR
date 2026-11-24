@@ -1,7 +1,8 @@
 """Build the Earnings-21 segment manifests data/earnings21/{dev,eval10,testB}.jsonl from the ConEC files.
 
 Usage (from the repo root; data/ holds untrusted downloads, so run with -I):
-  python -I data_prep/earnings21/build_manifests.py [--raw data/earnings21/raw] [--out data/earnings21]
+  python -I data_prep/earnings21/build_manifests.py [--raw data/earnings21/raw] [--out data/earnings21] [--no-align]
+(after align_untimed.py, whose output it requires unless --no-align is given)
 
 Input: the raw/ layout of e21_split_counts.py (ConEC timestamped .nlp and wer_tag files, the two metadata CSVs) and
 raw/audio/<call>.wav for each call's length. Output: one JSON line per segment, in call and time order:
@@ -21,16 +22,23 @@ raw/audio/<call>.wav for each call's length. Output: one JSON line per segment, 
 The final segmentation rule (README, Data):
 1. Sentences end after a token whose punctuation is . ? or ! and at a speaker change (e21_split_counts.py's rule).
 2. ConEC gives no time to any token that carries punctuation, nor to some others: 32% of all tokens, and 43% of
-   sentences start with an untimed token. Their times are estimated between the neighbouring timed tokens, with a
-   generous duration per token (about the 90th percentile of the timed ones); time left over in a gap goes to the
-   pauses after punctuation. A sentence without any timed token joins the sentence before it (the first one of a
-   call joins the next), as in e21_split_counts.py.
+   sentences start with an untimed token. align_untimed.py aligns those tokens with OWSM-CTC, pinned to the timed
+   tokens around them (data/earnings21/align/<call>.json); their aligned times are used like ConEC's. The few left
+   without a time (tags such as <inaudible>) are estimated between their neighbours, with a generous duration per
+   token (about the 90th percentile of the timed ones); time left over goes to the likely pauses (a speaker change
+   first, then a sentence end, then other punctuation). ConEC's end time of a token without a start time is kept.
+   A sentence without any ConEC-timed token joins the sentence before it, as in e21_split_counts.py, unless its
+   speaker differs from that sentence's and is the next timed sentence's speaker ("Thanks, John." before an answer):
+   then it joins the next one. The first ones of a call join the next.
 3. Units that an entity crosses are joined, so that no entity is ever cut.
-4. A boundary between two units lies in the pause between them, at most 0.5 s before the next unit's first token; the
-   call's last unit ends 1 s after its last token's estimated end.
+4. A boundary between two units lies in the pause between them, at most 0.5 s before the next unit's first token and
+   at most 1.2 s after the previous unit's last token: the rest of a longer pause belongs to no window (it may hold
+   untranscribed sound). The call's last unit ends 1.2 s after its last token.
 5. A unit longer than 29.5 s is trimmed when its words end at least 0.5 s before the limit (the rest is a pause) and
-   split otherwise, at the best pauses between its tokens, never inside an entity.
-6. Consecutive units of the same speaker merge while the merged window is at most 29.5 s.
+   split otherwise, at the best pauses between its tokens (longest pause first; pieces under 3 s are avoided), never
+   inside an entity. At a pause longer than 2.4 s the left piece ends 1.2 s after its last token.
+6. Consecutive units of the same speaker merge while the merged window is at most 29.5 s and the pause between
+   them is at most 3 s.
 7. Each window starts 0.1 s earlier (pre-roll), so t1 - t0 <= 29.6 s.
 It prints counts only, never text: the output goes to a log that is committed.
 """
@@ -53,7 +61,8 @@ SENT_END = ('.', '?', '!')
 MAX_WIN = 29.5      # longest window before the pre-roll
 PREROLL = 0.1
 LEAD = 0.5          # longest pause kept before a unit's first token
-TAIL = 1.0          # pause kept after the call's last token
+TAIL_PAUSE = 1.2    # longest pause kept after a unit's last token
+MAX_MERGE_GAP = 3.0  # units further apart than this are not merged
 TRIM_MARGIN = 0.5   # a long unit is trimmed only if its words end this long before the limit
 MIN_PIECE = 3.0     # shortest piece a split may leave
 
@@ -89,11 +98,19 @@ def audio_seconds(path):
         return w.getnframes() / w.getframerate()
 
 
-def estimate_times(rows, audio_len):
-    """(start, end) in seconds for every token: ConEC's where it has them, estimated in between."""
+def estimate_times(rows, audio_len, aligned=None):
+    """(start, end) in seconds for every token, and whether ConEC timed it: ConEC's times where it has them, then
+    the aligned times of align_untimed.py ({row: [start, end]}), estimated for the rest."""
     n = len(rows)
     ts = [float(r[2]) if r[2].strip() else None for r in rows]
     te = [float(r[3]) if r[3].strip() else None for r in rows]
+    conec = [t is not None for t in ts]
+    for k, (a_s, a_e) in (aligned or {}).items():
+        if ts[k] is None:
+            if te[k] is not None:  # ConEC knows its end: keep it
+                ts[k] = min(a_s, te[k] - 0.05)
+            else:
+                ts[k], te[k] = a_s, a_e
     s, e = [None] * n, [None] * n
     anchors = [i for i in range(n) if ts[i] is not None]
     for k, i in enumerate(anchors):
@@ -102,8 +119,10 @@ def estimate_times(rows, audio_len):
         end = te[i] if te[i] is not None else ts[i] + dur(rows[i][0])
         e[i] = max(s[i] + 0.02, min(end, max(nxt, s[i] + 0.02)))  # no overlap with the next timed token
 
-    def pause_after(j):  # a pause is likely after punctuation or before a speaker change
-        return bool(rows[j][4].strip()) or (j + 1 < n and rows[j + 1][1] != rows[j][1])
+    def pause_weight(j):  # how likely a pause after token j is: a speaker change, a sentence end, other punctuation
+        w = 10.0 if j + 1 < n and rows[j + 1][1] != rows[j][1] else 0.0
+        p = rows[j][4].strip()
+        return w + (3.0 if p in SENT_END else 0.3 if p else 0.0)
 
     def place(run, left, right, mode):
         """Lay the untimed tokens `run` out in [left, right]."""
@@ -121,13 +140,11 @@ def estimate_times(rows, audio_len):
             scale, gaps = (span / total if total > 0 else 0.0), [0.0] * (len(run) + 1)
         else:
             scale, slack = 1.0, span - total
-            # gap g lies before run[g]; the last gap lies after the run
-            where = [g for g in range(1, len(run) + 1) if pause_after(run[g - 1])]
-            if not where:
-                where = list(range(len(run) + 1))
-            gaps = [0.0] * (len(run) + 1)
-            for g in where:
-                gaps[g] = slack / len(where)
+            # gap g lies before run[g] (gap 0 after the timed token before the run); the last gap lies after the run
+            w = [pause_weight(run[0] - 1)] + [pause_weight(run[g - 1]) for g in range(1, len(run) + 1)]
+            if sum(w) == 0:
+                w = [1.0] * (len(run) + 1)
+            gaps = [slack * x / sum(w) for x in w]
         t = left
         for g, j in enumerate(run):
             t += gaps[g]
@@ -154,15 +171,15 @@ def estimate_times(rows, audio_len):
             place(run, e[i - 1], s[j], 'mid')
         i = j
     for i in range(n):  # keep time order
-        if i and s[i] < e[i - 1] - 1e-6 and ts[i] is None:
+        if i and s[i] < e[i - 1] - 1e-6 and not conec[i]:
             s[i] = e[i - 1]
         e[i] = max(e[i], s[i])
-    return s, e, [t is not None for t in ts]
+    return s, e, conec
 
 
-def build_call(fid, rows, wt, audio_len):
+def build_call(fid, rows, wt, audio_len, aligned=None):
     n = len(rows)
-    s, e, timed = estimate_times(rows, audio_len)
+    s, e, timed = estimate_times(rows, audio_len, aligned)
 
     # entities of the core types, as token index lists
     ents = collections.defaultdict(list)
@@ -189,15 +206,25 @@ def build_call(fid, rows, wt, audio_len):
             cur = []
     if cur:
         sents.append(cur)
-    # 2. a sentence without a timed token joins the one before it (the first ones join the next)
+    # 2. a sentence without a timed token joins the one before it, or the next one when it is the next speaker's
     units = []
     pending = []
-    for sent in sents:
-        if not any(timed[i] for i in sent):
-            if units:
-                units[-1] = units[-1] + sent
-            else:
+    has_time = [any(timed[i] for i in sent) for sent in sents]
+    next_timed = [None] * len(sents)
+    nxt = None
+    for k in range(len(sents) - 1, -1, -1):
+        next_timed[k] = nxt
+        if has_time[k]:
+            nxt = k
+    for k, sent in enumerate(sents):
+        if not has_time[k]:
+            spk = rows[sent[0]][1]
+            nt = next_timed[k]
+            to_next = nt is not None and spk == rows[sents[nt][0]][1] and (not units or spk != rows[units[-1][-1]][1])
+            if pending or not units or to_next:  # keep token order: once pending, the rest waits too
                 pending += sent
+            else:
+                units[-1] = units[-1] + sent
             continue
         units.append(pending + sent)
         pending = []
@@ -238,7 +265,9 @@ def build_call(fid, rows, wt, audio_len):
         return max(0.0, s[0] - LEAD) if i == 0 else boundary(i)
 
     def win_end(j):  # window end of a unit ending before token j
-        return min(audio_len, e[n - 1] + TAIL) if j == n else boundary(j)
+        if j == n:
+            return min(audio_len, e[n - 1] + TAIL_PAUSE)
+        return min(boundary(j), e[j - 1] + TAIL_PAUSE)
 
     # 4-5. windows; trim or split the long units
     pieces = []  # (first, last + 1, t_start, t_end)
@@ -262,27 +291,29 @@ def build_call(fid, rows, wt, audio_len):
             for i in range(start_tok + 1, b):
                 if inside_entity[i]:
                     continue
-                c = boundary(i)
-                if c - t0 > MAX_WIN or c - t0 < MIN_PIECE or speech_end - c < 1.0:
+                nxt = boundary(i)                       # the right piece starts here
+                end = min(nxt, e[i - 1] + TAIL_PAUSE)   # the left piece ends here (a long pause belongs to neither)
+                if end - t0 > MAX_WIN or speech_end - nxt < 1.0:
                     continue
-                balanced = speech_end - c <= MAX_WIN
                 gap = max(0.0, s[i] - e[i - 1])
-                score = gap + (0.3 if rows[i - 1][4].strip() else 0.0) + (0.2 if timed[i - 1] and timed[i] else 0.0)
-                cands.append((balanced, score, i, c))
+                score = (gap + (0.3 if rows[i - 1][4].strip() else 0.0) + (0.2 if timed[i - 1] and timed[i] else 0.0)
+                         - (1.0 if end - t0 < MIN_PIECE else 0.0))
+                cands.append((speech_end - nxt <= MAX_WIN, score, i, end, nxt))
             if not cands:
                 raise RuntimeError(f'{fid}: no place to split the unit at rows {start_tok}-{b}')
-            if any(x[0] for x in cands) and speech_end - t0 <= 2 * MAX_WIN:
+            if any(x[0] for x in cands):  # prefer cuts after which the rest fits in one piece
                 cands = [x for x in cands if x[0]]
-            _, _, i, c = max(cands, key=lambda x: (x[1], x[2]))
-            pieces.append((start_tok, i, t0, c))
+            _, _, i, end, nxt = max(cands, key=lambda x: (x[1], x[2]))
+            pieces.append((start_tok, i, t0, end))
             stats['split_pieces'] += 1
-            start_tok, t0 = i, c
+            start_tok, t0 = i, nxt
 
     # 6. merge consecutive units of the same speaker
     segs = []
     for a, b, t_a, t_b in pieces:
         spk = rows[a][1]
-        if segs and segs[-1]['spk'] == spk and t_b - segs[-1]['t_a'] <= MAX_WIN and segs[-1]['t_b'] >= t_a - 1e-9:
+        if (segs and segs[-1]['spk'] == spk and t_b - segs[-1]['t_a'] <= MAX_WIN
+                and s[a] - e[segs[-1]['b'] - 1] <= MAX_MERGE_GAP):
             segs[-1]['b'] = b
             segs[-1]['t_b'] = t_b
         else:
@@ -319,6 +350,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--raw', default='data/earnings21/raw')
     ap.add_argument('--out', default='data/earnings21')
+    ap.add_argument('--align', default='data/earnings21/align', help="align_untimed.py's output folder")
+    ap.add_argument('--no-align', action='store_true', help='estimate every untimed token (the first version)')
     args = ap.parse_args()
     meta = {r['file_id']: r for r in csv.DictReader(open(os.path.join(args.raw, 'meta/earnings21-file-metadata.csv')))}
     eval10 = {r['file_id'] for r in csv.DictReader(open(os.path.join(args.raw, 'probe/eval10-file-metadata.csv')))}
@@ -333,7 +366,13 @@ def main():
             wt = json.load(f)
         audio_len = audio_seconds(os.path.join(args.raw, 'audio', fid + '.wav'))
         assert abs(audio_len - float(meta[fid]['audio_length'])) < 1.0, (fid, audio_len)
-        segs, st = build_call(fid, rows, wt, audio_len)
+        aligned = None
+        if not args.no_align:
+            with open(os.path.join(args.align, fid + '.json'), encoding='utf-8') as f:
+                aligned = {int(k): v for k, v in json.load(f)['times'].items()}
+            assert all(0 <= k < len(rows) and not rows[k][2].strip() for k in aligned), (fid, 'aligned rows do not match')
+        segs, st = build_call(fid, rows, wt, audio_len, aligned)
+        st['aligned_tokens'] = len(aligned or {})
         sp = split_of[fid]
         for g in segs:
             g['split'] = sp
