@@ -1,0 +1,21 @@
+2026-11-24 21:01:12 INFO p10: [code] c15987c
+2026-11-24 21:01:12 INFO p10: [run] 20261124-2101_frontend_dev_owsm_ctc split=dev config=configs/owsm_ctc.yaml limit=none
+2026-11-24 21:01:12 INFO p10: [resume] 0 of 704 segments already in cache/frontend/dev.jsonl; 704 to decode
+Failed to import Flash Attention, using ESPnet default: No module named 'flash_attn'
+2026-11-24 21:01:27 INFO p10: [model] espnet/owsm_ctc_v4_1B loaded in 15.8 s on cuda (float32)
+2026-11-24 21:01:34 INFO p10: [progress] 50/704
+2026-11-24 21:01:39 INFO p10: [progress] 100/704
+2026-11-24 21:01:46 INFO p10: [progress] 150/704
+2026-11-24 21:01:52 INFO p10: [progress] 200/704
+2026-11-24 21:01:57 INFO p10: [progress] 250/704
+2026-11-24 21:02:02 INFO p10: [progress] 300/704
+2026-11-24 21:02:07 INFO p10: [progress] 350/704
+2026-11-24 21:02:12 INFO p10: [progress] 400/704
+2026-11-24 21:02:18 INFO p10: [progress] 450/704
+2026-11-24 21:02:25 INFO p10: [progress] 500/704
+2026-11-24 21:02:31 INFO p10: [progress] 550/704
+2026-11-24 21:02:36 INFO p10: [progress] 600/704
+2026-11-24 21:02:41 INFO p10: [progress] 650/704
+2026-11-24 21:02:46 INFO p10: [progress] 700/704
+2026-11-24 21:02:46 INFO p10: [metrics] split=dev segments=704 decoded=704 audio_h=4.004 h0_words=35632 nbest_texts=3520 wall_s=78.6 rtf=0.0055 s_per_seg=0.112 gpu_h=0.022
+[exit] 0 2026-11-24T21:02:47+00:00

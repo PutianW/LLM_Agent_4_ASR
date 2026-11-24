@@ -1,0 +1,16 @@
+2026-11-24 20:36:36 INFO p10: [code] 5f6822c
+2026-11-24 20:36:36 INFO p10: [run] 20261124-2036_frontend_dev_owsm_ctc-lim5 split=dev config=configs/owsm_ctc.yaml limit=5
+2026-11-24 20:36:36 INFO p10: [resume] 0 of 5 segments already in exp/20261124-2036_frontend_dev_owsm_ctc-lim5/frontend.jsonl; 5 to decode
+Failed to import Flash Attention, using ESPnet default: No module named 'flash_attn'
+2026-11-24 20:36:51 INFO p10: [model] espnet/owsm_ctc_v4_1B loaded in 15.0 s on cuda (float32)
+2026-11-24 20:36:52 INFO p10: [metrics] split=dev segments=5 decoded=5 audio_h=0.031 h0_words=286 nbest_texts=25 wall_s=1.3 rtf=0.0117 s_per_seg=0.262 gpu_h=0.000
+2026-11-24 20:38:34 INFO p10: [code] 5f6822c
+2026-11-24 20:38:34 INFO p10: [run] 20261124-2038_frontend_dev_owsm_ctc-lim5b split=dev config=configs/owsm_ctc.yaml limit=5
+2026-11-24 20:38:34 INFO p10: [resume] 0 of 5 segments already in exp/20261124-2038_frontend_dev_owsm_ctc-lim5b/frontend.jsonl; 5 to decode
+Failed to import Flash Attention, using ESPnet default: No module named 'flash_attn'
+2026-11-24 20:38:49 INFO p10: [model] espnet/owsm_ctc_v4_1B loaded in 15.7 s on cuda (float32)
+2026-11-24 20:38:51 INFO p10: [metrics] split=dev segments=5 decoded=5 audio_h=0.031 h0_words=286 nbest_texts=25 wall_s=1.4 rtf=0.0125 s_per_seg=0.279 gpu_h=0.000
+2026-11-24 20:39:51 INFO p10: [code] b11ba11
+2026-11-24 20:39:51 INFO p10: [run] 20261124-2039_b0_dev_b0-lim5 system=b0 split=dev config=configs/b0.yaml limit=5
+2026-11-24 20:39:51 INFO p10: [resume] 0 of 5 segments already in /home/putian/LLM_Agent_4_ASR/exp/20261124-2039_b0_dev_b0-lim5/outputs.jsonl; 5 to run
+2026-11-24 20:39:51 INFO p10: [metrics] split=dev segments=5 outputs=5 edited=0 abstained=5 tool_calls=0 wall_s=0.0 (eval/metrics.py not written yet: no scores)
