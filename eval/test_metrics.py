@@ -64,9 +64,10 @@ class Normalization(unittest.TestCase):
         self.assertEqual(M.norm('our P&amp;L'), M.norm('our P&L'))
         g = seg(['sales', 'in', 'the', 'US', 'grew'], entities=[(3, 4, 'GPE', 'core')])
         self.assertTrue(M.score_segment(g, 'Sales in the U.S. grew.', 'x')['entities'][0]['hyp'][0])
+        self.assertTrue(M.score_segment(g, 'Sales in the U.S. grew.', 'x')['entities'][0]['hyp_raw'][0])
 
     def test_raw_words(self):
-        self.assertEqual(M.raw_words("Thanks, O'Rourke. <inaudible> U.S. 8-K."), ['Thanks', "O'Rourke", 'U.S', '8-K'])
+        self.assertEqual(M.raw_words("Thanks, O'Rourke. <inaudible> U.S. 8-K."), ['Thanks', "O'Rourke", 'US', '8-K'])
 
 
 class EntityScoring(unittest.TestCase):

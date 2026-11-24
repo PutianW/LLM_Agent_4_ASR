@@ -6,8 +6,9 @@ Two text views:
         its own, so that each entity's normalized words are exactly the output of its own piece; a hypothesis is
         normalized whole. Three formatting-only clean-ups come first, for both sides (see clean()): HTML entities,
         dotted abbreviations ("U.S." = "US") and repeated periods.
-  raw   cased words with punctuation stripped from their edges (inner apostrophes, hyphens and periods stay), for the
-        secondary "cased, raw" entity accuracy. Tags such as <inaudible> are not words in this view.
+  raw   cased words with punctuation stripped from their edges (inner apostrophes, hyphens and periods stay), after
+        the same clean-ups, for the secondary "cased, raw" entity accuracy. Tags such as <inaudible> are not words in
+        this view.
 
 Entity accuracy is a strict exact match per reference entity: the hypothesis is aligned to the reference by minimum
 edit distance (eval/edit_eval.lev_align), and an entity is correct when every one of its words is matched exactly and
@@ -76,7 +77,7 @@ def norm(text):
 def raw_words(text):
     """Cased words with punctuation stripped from their edges; tags such as <inaudible> dropped."""
     out = []
-    for w in (text or '').split():
+    for w in clean(text or '').split():
         if TAG_RE.match(w):
             continue
         w = EDGE_PUNCT_RE.sub('', w)
