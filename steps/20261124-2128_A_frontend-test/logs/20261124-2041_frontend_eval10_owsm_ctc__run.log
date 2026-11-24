@@ -1,0 +1,44 @@
+2026-11-24 20:41:24 INFO p10: [code] b11ba11
+2026-11-24 20:41:24 INFO p10: [run] 20261124-2041_frontend_eval10_owsm_ctc split=eval10 config=configs/owsm_ctc.yaml limit=none
+2026-11-24 20:41:24 INFO p10: [resume] 0 of 1851 segments already in cache/frontend/eval10.jsonl; 1851 to decode
+Failed to import Flash Attention, using ESPnet default: No module named 'flash_attn'
+2026-11-24 20:41:40 INFO p10: [model] espnet/owsm_ctc_v4_1B loaded in 15.7 s on cuda (float32)
+2026-11-24 20:41:48 INFO p10: [progress] 50/1851
+2026-11-24 20:41:56 INFO p10: [progress] 100/1851
+2026-11-24 20:42:03 INFO p10: [progress] 150/1851
+2026-11-24 20:42:11 INFO p10: [progress] 200/1851
+2026-11-24 20:42:18 INFO p10: [progress] 250/1851
+2026-11-24 20:42:26 INFO p10: [progress] 300/1851
+2026-11-24 20:42:33 INFO p10: [progress] 350/1851
+2026-11-24 20:42:40 INFO p10: [progress] 400/1851
+2026-11-24 20:42:48 INFO p10: [progress] 450/1851
+2026-11-24 20:42:55 INFO p10: [progress] 500/1851
+2026-11-24 20:43:03 INFO p10: [progress] 550/1851
+2026-11-24 20:43:10 INFO p10: [progress] 600/1851
+2026-11-24 20:43:18 INFO p10: [progress] 650/1851
+2026-11-24 20:43:25 INFO p10: [progress] 700/1851
+2026-11-24 20:43:33 INFO p10: [progress] 750/1851
+2026-11-24 20:43:41 INFO p10: [progress] 800/1851
+2026-11-24 20:43:48 INFO p10: [progress] 850/1851
+2026-11-24 20:43:56 INFO p10: [progress] 900/1851
+2026-11-24 20:44:03 INFO p10: [progress] 950/1851
+2026-11-24 20:44:11 INFO p10: [progress] 1000/1851
+2026-11-24 20:44:18 INFO p10: [progress] 1050/1851
+2026-11-24 20:44:26 INFO p10: [progress] 1100/1851
+2026-11-24 20:44:33 INFO p10: [progress] 1150/1851
+2026-11-24 20:44:41 INFO p10: [progress] 1200/1851
+2026-11-24 20:44:49 INFO p10: [progress] 1250/1851
+2026-11-24 20:44:56 INFO p10: [progress] 1300/1851
+2026-11-24 20:45:04 INFO p10: [progress] 1350/1851
+2026-11-24 20:45:11 INFO p10: [progress] 1400/1851
+2026-11-24 20:45:19 INFO p10: [progress] 1450/1851
+2026-11-24 20:45:26 INFO p10: [progress] 1500/1851
+2026-11-24 20:45:34 INFO p10: [progress] 1550/1851
+2026-11-24 20:45:41 INFO p10: [progress] 1600/1851
+2026-11-24 20:45:49 INFO p10: [progress] 1650/1851
+2026-11-24 20:45:56 INFO p10: [progress] 1700/1851
+2026-11-24 20:46:03 INFO p10: [progress] 1750/1851
+2026-11-24 20:46:11 INFO p10: [progress] 1800/1851
+2026-11-24 20:46:18 INFO p10: [progress] 1850/1851
+2026-11-24 20:46:19 INFO p10: [metrics] split=eval10 segments=1851 decoded=1851 audio_h=10.351 h0_words=90182 nbest_texts=9255 wall_s=278.4 rtf=0.0075 s_per_seg=0.150 gpu_h=0.077
+[exit] 0 2026-11-24T20:46:20+00:00
