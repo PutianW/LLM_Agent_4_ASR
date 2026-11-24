@@ -1,0 +1,3 @@
+# B0: the CTC model alone. Copies h0 (OWSM-CTC v4 1B greedy output) from the front-end cache.
+system: b0
+frontend: cache/frontend/{split}.jsonl
