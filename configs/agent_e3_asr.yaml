@@ -4,7 +4,7 @@ system: agent
 prompt: v1          # agent/prompts.py system_prompt(): candidates include unmarked names; look up before editing
 frontend: cache/frontend/{split}.jsonl
 llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
-tools: [listen full, listen span, verify]
+tools: [listen_full, listen_span, verify]
 budget: 8
 theta: 0.5          # word confidence below which a word is marked; provisional, tuned on dev on 11-26
 tau: -10.0          # CTC check: keep an edit when verify's delta >= tau; provisional (OWSM prefers its own output:
