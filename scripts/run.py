@@ -53,7 +53,10 @@ def run_parallel(system, todo, fe, cfg, writer, log, total, already):
         llm = LLM(cfg['llm']['url'], cfg['llm']['model'], log=log)
         services.append(('llm', llm))
     if system == 'agent':
-        from agent.react import run_segment
+        if cfg.get('flow', 'react') == 'fixed':  # E2 (a)
+            from agent.flow_fixed import run_segment
+        else:  # E2 (b), the default
+            from agent.react import run_segment
         tools = FakeTools(fe, real_kb=cfg.get('real_kb', False)) if cfg.get('fake_tools') else ToolClient(log=log)
         services.append(('tools', tools))
         fn = lambda rec: run_segment(rec, llm, tools, cfg)  # noqa: E731
