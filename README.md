@@ -84,15 +84,16 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 
 | Dataset | Role | Details |
 |---|---|---|
-| Earnings-21 + ConEC | Main | 44 earnings calls, 39.3 h. ConEC adds corrected entity tags and, per call, a context word list (median 691 words, with distractors), the slides and press releases (PDF), and participant names. These feed `lookup_terms` and `search_docs`. Splits are by call. Dev: 4 calls (688 segments, 1,089 core entities). Test: the other 40 calls (6,134 segments, about 8,200 entities). Eval-10 (11 calls, 2,466 entities) is also reported alone. |
+| Earnings-21 + ConEC | Main | 44 earnings calls, 39.3 h. ConEC adds corrected entity tags and, per call, a context word list (median 691 words, with distractors), the slides and press releases (PDF), and participant names. These feed `lookup_terms` and `search_docs`. Splits are by call. Dev: 4 calls (688 segments, 1,011 core entities). Test: the other 40 calls (6,134 segments, about 7,800 entities). Eval-10 (11 calls, 2,351 entities) is also reported alone. |
 | LibriSpeech test-clean, test-other | Second domain (the HyPoradise audiobook domain); stretch goal | 2,620 + 2,939 utterances. Rare words come with the Le et al. (2021) bias lists at N = 100. These lists always contain the answer, so we also run without a list. Dev: a fixed random 500 utterances from each of dev-clean and dev-other, with lists we build the same way. |
 
 - **Core entities** are PERSON, ORG, GPE, LOC and PRODUCT.
   - Entities that are only "the" or "and" are dropped.
   - Scored separately: COVID, COVID-19, EBITDA, GAAP, non-GAAP and SEC when tagged ORG; Q1–Q4 when tagged GPE or PRODUCT.
+  - Each entity span counts once. On 471 spans ConEC kept Rev's original entity id beside its own re-tagged one; the manifests keep ConEC's id and type. `data_prep/earnings21/e21_split_counts.py` counts every id (1,089 / 2,466 / 5,734 core entities for dev / Eval-10 / Test-B).
 - **Segments** are cut from ConEC word timestamps, at most 29.5 s each, with over-long sentences split.
-  - The counts above are planning-time counts from `data_prep/earnings21/e21_split_counts.py`, which uses a 30 s merge cap and no splitting.
-  - The final rule adds about 1–2% more segments; entity counts stay the same.
+  - The segment counts above are planning-time counts from `data_prep/earnings21/e21_split_counts.py`, which uses a 30 s merge cap and no splitting.
+  - The final rule adds about 2% more segments: the manifests have 704 (dev), 1,849 (Eval-10) and 4,417 (Test-B).
 - **AMI is dropped:** its eval set has only about 70 named entities.
 
 ## Baselines
