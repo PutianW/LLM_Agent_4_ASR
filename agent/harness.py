@@ -93,7 +93,10 @@ def evidence_sources(rec, tool_log):
         if not call.get('ok') or call['name'] not in EVIDENCE_TOOLS:
             continue
         args, res = call.get('args') or {}, call.get('result') or {}
-        hints = {w for h in args.get('hints') or [] for w in _words(h)}
+        raw_hints = args.get('hints') or []
+        if isinstance(raw_hints, str):  # the server accepts one hint as a bare string
+            raw_hints = [raw_hints]
+        hints = {w for h in raw_hints for w in _words(h)}
         if call['name'] in TRANSCRIPT_TOOLS:
             words = _words(res.get('text') or '')
             lo, hi = 0, n

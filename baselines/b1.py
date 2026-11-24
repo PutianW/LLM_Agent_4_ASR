@@ -91,10 +91,12 @@ class Gemini:
 
     def __init__(self, cfg, log=None):
         from google import genai
+        from google.genai import types
         key = os.environ.get('GEMINI_API_KEY') or self._key_from_env_file()
         if not key:
             raise RuntimeError('GEMINI_API_KEY is not set')
-        self.client = genai.Client(api_key=key)
+        # without a timeout a stalled connection would hang the run; the SDK itself makes one attempt
+        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=120_000))
         self.cfg, self.log, self.retries = cfg['gemini'], log, 0
 
     @staticmethod
@@ -122,7 +124,9 @@ class Gemini:
                 if e.code not in self.RETRY_CODES:
                     raise
                 why = f'HTTP {e.code}'
-            except (ConnectionError, TimeoutError, OSError) as e:
+            except Exception as e:  # noqa: BLE001 - google-genai sends through httpx2 and does not wrap its errors
+                if not _transport_error(e):
+                    raise
                 why = type(e).__name__
             if time.time() - t0 > OUTAGE_S:
                 raise Outage(f'Gemini failed for {OUTAGE_S} s ({why})')
@@ -136,6 +140,18 @@ class Gemini:
         g = self.cfg
         return (tokens['prompt'] * g['usd_per_m_input'] + (tokens['completion'] + tokens['thoughts'])
                 * g['usd_per_m_output']) / 1e6
+
+
+def _transport_error(e):
+    """Connection refused or reset, DNS failure, timeouts: the httpx2 / httpx transport errors and the OS ones."""
+    for name in ('httpx2', 'httpx'):
+        try:
+            mod = __import__(name)
+        except ImportError:
+            continue
+        if isinstance(e, mod.TransportError):
+            return True
+    return isinstance(e, (ConnectionError, TimeoutError))
 
 
 def run_b1f(rec, gem, cfg):

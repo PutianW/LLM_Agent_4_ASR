@@ -71,7 +71,7 @@ def run_parallel(system, todo, fe, cfg, writer, log, total, already):
     k = already
     ex = ThreadPoolExecutor(cfg.get('concurrency', 16))
     futs = [ex.submit(fn, fe[g['utt_id']]) for g in todo]
-    code = 0
+    code, failed = 0, False
     try:
         for f in as_completed(futs):
             writer.write(f.result())
@@ -80,12 +80,16 @@ def run_parallel(system, todo, fe, cfg, writer, log, total, already):
                 log.info('[progress] %d/%d', k, total)
     except Outage as e:
         log.error('[outage] %s; stopping without the unfinished segments (a resume redoes them)', e)
-        ex.shutdown(wait=False, cancel_futures=True)
         code = 3
-    else:
-        ex.shutdown()
-    log.info('[retries] %s', ' '.join(f'{name}={getattr(obj, "retries", 0)}' for name, obj in services))
-    return code
+    except BaseException:  # a bug or Ctrl-C: stop sending the queued segments, then fail
+        failed = True
+        raise
+    finally:
+        stop = failed or code != 0
+        ex.shutdown(wait=not stop, cancel_futures=stop)
+    retries = {name: getattr(obj, 'retries', 0) for name, obj in services}
+    log.info('[retries] %s', ' '.join(f'{name}={n}' for name, n in retries.items()))
+    return code, sum(retries.values())
 
 
 def main():
@@ -101,7 +105,8 @@ def main():
     run_id = args.run_id or make_run_id(args.system, args.split, args.config, f'lim{args.limit}' if args.limit else '')
     run_dir = ROOT / 'exp' / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    log.info('[code] %s', git_describe())
+    code_at_start = git_describe()
+    log.info('[code] %s', code_at_start)
     log.info('[run] %s system=%s split=%s config=%s limit=%s', run_id, args.system, args.split, args.config,
              args.limit or 'none')
 
@@ -126,13 +131,14 @@ def main():
              len(todo))
     writer = JsonlWriter(out_path)
     t0 = time.time()
+    retries = 0
     if args.system == 'b0':
         for k, g in enumerate(todo, 1):
             writer.write(run_b0(g, fe[g['utt_id']]))
             if (len(segs) - len(todo) + k) % 50 == 0:
                 log.info('[progress] %d/%d', len(segs) - len(todo) + k, len(segs))
     else:
-        code = run_parallel(args.system, todo, fe, cfg, writer, log, len(segs), len(segs) - len(todo))
+        code, retries = run_parallel(args.system, todo, fe, cfg, writer, log, len(segs), len(segs) - len(todo))
         if code:
             writer.close()
             return code
@@ -146,9 +152,9 @@ def main():
               'thought_tokens': sum(o['tokens'].get('thoughts', 0) for o in outputs),
               'api_usd': round(sum(o.get('api_usd', 0.0) for o in outputs), 4),
               'latency_s_mean': round(sum(o['latency_s'] for o in outputs) / max(1, len(outputs)), 2),
-              'wall_s': round(wall, 1)}
+              'retries': retries, 'wall_s': round(wall, 1)}  # retries and wall time of this invocation
     config = {'system': args.system, 'split': args.split, 'config_path': args.config, 'config': cfg, 'run_id': run_id,
-              'code': git_describe(), 'frontend': str(fe_path.relative_to(ROOT))}
+              'code': code_at_start, 'frontend': str(fe_path.relative_to(ROOT))}
     may_score = args.split not in TEST_SPLITS or frozen()
     if not may_score:
         log.info('[metrics] split=%s %s', args.split, ' '.join(f'{k}={v}' for k, v in counts.items()))

@@ -22,7 +22,9 @@ outage. Spans index h0's words (the front end's `words`), half-open (CLAUDE.md, 
                                         plus the CTC confidence of the replacement's words and of the replaced words.
   lookup_terms {w_start, w_end}         kb/lookup.py: the call's context-list entries closest to the span's words.
   search_docs {query}                   kb/rag.py: the top 3 passages of the call's documents.
-Responses are cached per (tool, utt_id, arguments) for the server's lifetime. GET /health returns {ok, models,
+Responses are cached per (tool, utt_id, arguments) for the server's lifetime; a cached answer reports the original
+computation's latency and GPU time (and served_s), so a run's cost does not depend on which runs came before. A server
+failure is HTTP 500 (clients retry it as an outage); verify scores the replacement in h0's form (agent.schema.fit). GET /health returns {ok, models,
 uptime_s, calls, cache, code}. The log has one line per call (tool, utt_id, ok, latency, GPU time); it never holds
 transcripts, words, passages or hints (CLAUDE.md, Logs that can be committed).
 The server runs the asr/ and kb/ code of the clone it started from: restart it after pulling a change to either.
@@ -44,6 +46,7 @@ from scripts.runlib import ROOT, SPLITS, get_logger, git_describe, load_config, 
 WHISPER = 'openai/whisper-large-v3'
 SPAN_CONTEXT_S = 0.75
 MAX_HINTS = 10
+MAX_HINT_CHARS = 300   # all hints together: Whisper's decoder holds 448 tokens, prompt included
 MAX_REPLACEMENT_WORDS = 4
 HALLUCINATION_PHRASES = ('thank you for watching', 'thanks for watching', 'subtitles by', 'please subscribe', '♪')
 CACHE_SIZE = 200_000
@@ -174,6 +177,8 @@ def _hints(args):
     hints = [' '.join(h.split()) for h in hints if h.strip()]
     if len(hints) > MAX_HINTS:
         raise ToolError(f'at most {MAX_HINTS} hints')
+    if sum(len(h) for h in hints) > MAX_HINT_CHARS:
+        raise ToolError(f'the hints are longer than {MAX_HINT_CHARS} characters in all')
     return hints
 
 
@@ -215,7 +220,8 @@ class Tools:
             b = times[ws][0] if ws < n else seg['t1']
         a, b = max(seg['t0'], a - SPAN_CONTEXT_S), min(seg['t1'], b + SPAN_CONTEXT_S)
         covers = [next((i for i in range(n) if times[i][1] > a), n), 0]
-        covers[1] = max(covers[0], max((i + 1 for i in range(n) if times[i][0] < b), default=0))
+        covers[1] = max(covers[0], max((i + 1 for i in range(n) if times[i][0] <= b), default=0))
+        covers = [min(covers[0], ws), max(covers[1], we)]  # a word clamped to the window edge still counts
         text, gpu = self.m.transcribe(self.reg.cut(seg, a, b, 16000), hints)
         why = looks_hallucinated(text, b - a)
         if why:
@@ -230,6 +236,8 @@ class Tools:
         rep = args.get('replacement', '')
         if not isinstance(rep, str) or len(rep.split()) > MAX_REPLACEMENT_WORDS:
             raise ToolError(f'replacement must be a string of at most {MAX_REPLACEMENT_WORDS} words')
+        from agent.schema import fit
+        rep = fit(words, ws, we, rep)  # h0's case and punctuation: delta should measure the words, not their form
         rep_words = rep.split()
         edited = words[:ws] + rep_words + words[we:]
         lp, gpu = self.m.log_probs(utt_id, self.reg.cut(seg, seg['t0'], seg['t1'], self.m.owsm.sr))
@@ -244,11 +252,15 @@ class Tools:
                 grouped = owsm.words(ids_ed)
                 if len(grouped) == len(edited):
                     spans = owsm.align(lp, ids_ed)
-                    new_conf = [round(min(spans[k][2] for k in grouped[i][1]), 4)
-                                for i in range(ws, ws + len(rep_words))]
+                    new_conf = []
+                    for i in range(ws, ws + len(rep_words)):
+                        pos = grouped[i][1]  # the front end's word confidence: edge punctuation tokens left out
+                        core = [k for j, k in enumerate(pos) if any(ch.isalnum() for ch in owsm.token_list[ids_ed[k]])
+                                or 0 < j < len(pos) - 1] or pos
+                        new_conf.append(round(min(spans[k][2] for k in core), 4))
             gpu += time.time() - t
         delta = None if lp_h0 is None or lp_ed is None else round(lp_ed - lp_h0, 3)
-        return {'delta': delta, 'logp_h0': None if lp_h0 is None else round(lp_h0, 3),
+        return {'delta': delta, 'scored_replacement': rep, 'logp_h0': None if lp_h0 is None else round(lp_h0, 3),
                 'logp_edit': None if lp_ed is None else round(lp_ed, 3), 'new_word_conf': new_conf,
                 'old_word_conf': fe['word_conf'][ws:we]}, gpu
 
@@ -299,31 +311,34 @@ def build_app(tools):
             hit = cache.get(key)
             if hit is not None:
                 cache.move_to_end(key)
-        if hit is not None:
+        if hit is not None:  # the cost reported is the original computation's, so it does not depend on run order
             with cache_lock:
                 calls[name + ':cached'] += 1
             log.info('[call] %s utt=%s ok=%d cached', name, utt_id, int(hit['ok']))
-            return {**hit, 'latency_s': round(time.time() - t, 4), 'gpu_s': 0.0, 'cache_hit': True}
+            return {**hit, 'served_s': round(time.time() - t, 4), 'cache_hit': True}
         gpu = 0.0
         try:
             result, gpu = getattr(tools, name)(utt_id, args)
             resp = {'ok': True, 'result': result}
         except ToolError as e:
             resp = {'ok': False, 'result': {'error': str(e)}}
-        except Exception as e:  # noqa: BLE001 - a tool bug is reported, logged by type only, and not cached
+        except Exception as e:  # noqa: BLE001 - a server failure: HTTP 500, so that clients retry it (an outage)
+            from fastapi.responses import JSONResponse
             log.error('[error] %s utt=%s %s', name, utt_id, type(e).__name__)
             with cache_lock:
                 calls[name + ':error'] += 1
-            return {'ok': False, 'result': {'error': f'internal error ({type(e).__name__})'},
-                    'latency_s': round(time.time() - t, 4), 'gpu_s': round(gpu, 4), 'cache_hit': False}
+            return JSONResponse(status_code=500, content={'ok': False, 'result': {
+                'error': f'internal error ({type(e).__name__})'}, 'latency_s': round(time.time() - t, 4),
+                'gpu_s': round(gpu, 4), 'cache_hit': False})
+        lat = time.time() - t
+        resp = {**resp, 'latency_s': round(lat, 4), 'gpu_s': round(gpu, 4)}
         with cache_lock:
             cache[key] = resp
             while len(cache) > CACHE_SIZE:
                 cache.popitem(last=False)
             calls[name] += 1
-        lat = time.time() - t
         log.info('[call] %s utt=%s ok=%d lat=%.3f gpu=%.3f', name, utt_id, int(resp['ok']), lat, gpu)
-        return {**resp, 'latency_s': round(lat, 4), 'gpu_s': round(gpu, 4), 'cache_hit': False}
+        return {**resp, 'cache_hit': False}
 
     return app
 

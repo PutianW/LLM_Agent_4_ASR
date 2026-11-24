@@ -35,7 +35,7 @@ words per replacement). Keep the reasoning short."""
 def low_conf_spans(rec, theta, k=MAX_SPANS):
     """The k marked runs of h0 words with the lowest word confidence: [(w_start, w_end)], in h0 order."""
     words, conf = rec['words'], rec['word_conf']
-    marks = sorted(low_conf(words, conf, nbest_diffs(words, rec['nbest'][1:]), theta))
+    marks = sorted(low_conf(words, conf, nbest_diffs(words, rec['nbest']), theta))
     runs, cur = [], []
     for i in marks:
         if cur and i != cur[-1] + 1:

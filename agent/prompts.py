@@ -149,7 +149,7 @@ def low_conf(words, conf, diffs, theta):
 def segment_prompt(rec, theta, max_diffs=12):
     """The user message for one segment, from its front-end record."""
     words = rec['words']
-    diffs = nbest_diffs(words, rec['nbest'][1:], max_diffs)
+    diffs = nbest_diffs(words, rec['nbest'], max_diffs)  # the best entry differs from greedy h0 in 1 dev segment in 5
     marks = low_conf(words, rec['word_conf'], diffs, theta)
     numbered = ' '.join(f'{i}:{w}{"*" if i in marks else ""}' for i, w in enumerate(words))
     lines = [f'h0 ({len(words)} words):', numbered]

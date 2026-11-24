@@ -6,8 +6,11 @@ words w_start .. w_end - 1 by `replacement`, a string of at most 4 words: w_star
 which may not overlap, or abstains. FINAL_SCHEMA is the JSON schema of the agent's final answer (vLLM structured
 output); validate() checks an answer against the segment and returns the edits it keeps and the reasons for the rest.
 """
+import re
+
 MAX_EDITS = 3
 MAX_REPLACEMENT_WORDS = 4
+SENTENCE_PUNCT = re.compile(r'[.,;:?!]+$')
 
 FINAL_SCHEMA = {
     'type': 'object',
@@ -32,10 +35,31 @@ FINAL_SCHEMA = {
 }
 
 
+def fit(words, s, t, replacement):
+    """The replacement in h0's form, so that case and punctuation do not count as changes (verify's CTC delta scores
+    the cased, punctuated text; the metrics ignore both): a replacement word in lower case takes the capital of the h0
+    word it replaces (the first span word when the counts differ), and the replacement takes the trailing sentence
+    punctuation of the span's last word when it has none of its own. Insertions and deletions are left as they are."""
+    rw = replacement.split()
+    if not rw or s == t:
+        return ' '.join(rw)
+    span = words[s:t]
+    out = []
+    for i, w in enumerate(rw):
+        ref = span[i] if len(rw) == len(span) else (span[0] if i == 0 else None)
+        if ref and ref[:1].isupper() and w.islower():
+            w = w[:1].upper() + w[1:]
+        out.append(w)
+    tail = SENTENCE_PUNCT.search(span[-1])
+    if tail and not SENTENCE_PUNCT.search(out[-1]):
+        out[-1] += tail.group(0)
+    return ' '.join(out)
+
+
 def validate(answer, n_words, words=None):
     """(edits, problems): the well-formed edits of an answer, sorted by position, and why any were rejected. An
     answer that is not a dict with a list of edits is one problem; `abstain: true` keeps no edits. Given h0's `words`,
-    an edit that changes nothing (its replacement equals the span) is dropped too."""
+    each replacement is put in h0's form (fit) and an edit that then changes nothing is dropped."""
     if not isinstance(answer, dict) or not isinstance(answer.get('edits', []), list):
         return [], ['the answer is not an object with an "edits" list']
     if answer.get('abstain') is True:
@@ -65,6 +89,8 @@ def validate(answer, n_words, words=None):
         if s == t and not rep.strip():
             problems.append(f'edit {k}: an empty insertion changes nothing')
             continue
+        if words is not None:
+            rep = fit(words, s, t, rep)
         if words is not None and ' '.join(rep.split()) == ' '.join(words[s:t]):
             problems.append(f'edit {k}: the replacement equals the span; it changes nothing')
             continue

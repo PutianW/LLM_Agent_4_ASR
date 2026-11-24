@@ -43,6 +43,17 @@ class Contract(unittest.TestCase):
         self.assertEqual([e['replacement'] for e in edits], ['Clint'])
         self.assertIn('changes nothing', problems[0])
 
+    def test_fit_keeps_h0s_case_and_punctuation(self):
+        w = "be Jack O'Rour , Quint Freeland, Senior".split()
+        self.assertEqual(schema.fit(w, 4, 6, 'Clint Freeland'), 'Clint Freeland,')
+        self.assertEqual(schema.fit(w, 4, 5, 'clint'), 'Clint')
+        self.assertEqual(schema.fit(w, 1, 2, 'joc'), 'Joc')
+        self.assertEqual(schema.fit(w, 3, 3, 'and'), 'and')     # an insertion stays as written
+        self.assertEqual(schema.fit(w, 1, 3, ''), '')           # a deletion too
+        edits, _ = schema.validate({'abstain': False, 'edits': [{'w_start': 4, 'w_end': 6,
+                                                                  'replacement': 'Quint Freeland'}]}, len(w), w)
+        self.assertEqual(edits, [])                             # only the comma differed: no change
+
     def test_apply(self):
         out = schema.apply(WORDS, [{'w_start': 3, 'w_end': 4, 'replacement': 'Joc'},
                                    {'w_start': 5, 'w_end': 5, 'replacement': 'and'},
@@ -130,6 +141,14 @@ class Harness(unittest.TestCase):
         _, kept, proposed, _ = harness.decide(rec, to_clint, [], verify, {'tau': 0.0})
         self.assertTrue(proposed[0]['evidence_ok'])       # where the alternative differs from h0
         self.assertEqual(proposed[0]['evidence_words'], [('clint', 'nbest')])
+
+    def test_bare_string_hint_is_excluded_too(self):
+        verify, _ = self.verify_with(1.0)
+        log = [{'name': 'listen_span', 'args': {'w_start': 3, 'w_end': 4, 'hints': 'Joc'}, 'ok': True,
+                'result': {'text': 'thanks Joc', 'covers': [0, 9]}}]
+        ans = {'abstain': False, 'edits': [{'w_start': 3, 'w_end': 4, 'replacement': 'Joc'}]}
+        _, kept, proposed, _ = harness.decide(self.rec, ans, log, verify, {'tau': 0.0})
+        self.assertFalse(proposed[0]['evidence_ok'])
 
     def test_ctc_check_and_switches(self):
         verify, _ = self.verify_with(-2.0)
