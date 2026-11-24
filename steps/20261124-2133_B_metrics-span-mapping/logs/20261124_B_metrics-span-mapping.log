@@ -1,0 +1,11 @@
+Ran 21 tests in 0.052s
+
+OK
+Ran 24 tests in 0.055s
+
+OK
+[identity] dev: reference scored as its own hypothesis: core 1011 / 1011 raw 1005 / 1011 errors 0 fin 27 / 27 empty 0
+Ran 25 tests in 0.055s
+
+OK
+[identity] dev: reference scored as its own hypothesis: core 1011 / 1011 raw 1011 / 1011 errors 0 fin 27 / 27 empty 0

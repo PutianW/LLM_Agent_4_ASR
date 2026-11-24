@@ -15,10 +15,10 @@
     "segments": 704,
     "entity_acc": {
       "n": 1011,
-      "correct": 697,
-      "acc": 0.6894,
-      "h0_correct": 697,
-      "h0_acc": 0.6894
+      "correct": 702,
+      "acc": 0.6944,
+      "h0_correct": 702,
+      "h0_acc": 0.6944
     },
     "entity_acc_by_type": {
       "PERSON": {
@@ -51,10 +51,10 @@
       },
       "PRODUCT": {
         "n": 104,
-        "correct": 60,
-        "acc": 0.5769,
-        "h0_correct": 60,
-        "h0_acc": 0.5769
+        "correct": 65,
+        "acc": 0.625,
+        "h0_correct": 65,
+        "h0_acc": 0.625
       }
     },
     "separately_scored": {
@@ -82,18 +82,18 @@
     },
     "entities_empty_after_norm": 0,
     "wer": {
-      "ref_words": 37278,
-      "errors": 2941,
-      "wer": 0.0789,
-      "h0_errors": 2941,
-      "h0_wer": 0.0789
+      "ref_words": 37283,
+      "errors": 2936,
+      "wer": 0.0787,
+      "h0_errors": 2936,
+      "h0_wer": 0.0787
     },
     "entity_wer": {
-      "entity_words": 1281,
-      "errors": 352,
-      "wer": 0.2748,
-      "h0_errors": 352,
-      "h0_wer": 0.2748
+      "entity_words": 1286,
+      "errors": 347,
+      "wer": 0.2698,
+      "h0_errors": 347,
+      "h0_wer": 0.2698
     },
     "harm": {
       "segments_better": 0,
@@ -147,12 +147,12 @@
       },
       "4385388": {
         "segments": 214,
-        "ref_words": 11361,
-        "err_hyp": 798,
-        "err_h0": 798,
+        "ref_words": 11366,
+        "err_hyp": 793,
+        "err_h0": 793,
         "ent": 275,
-        "ent_hyp": 206,
-        "ent_h0": 206
+        "ent_hyp": 211,
+        "ent_h0": 211
       }
     }
   }
