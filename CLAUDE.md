@@ -8,11 +8,12 @@ README.md (imported above) is the plan: what to build, and in which order. This 
 
 1. Find out what is done.
    - Run `git pull --rebase --autostash`.
-   - Read `git log --oneline -15`, the README timeline, and the Next section of each member's newest step summary (`ls steps/`).
+   - Read `git log --oneline -15`, the README timeline, and the Next section of the newest step summary of each track (`ls steps/`).
+   - Look at the end of the newest `exp/*/run.log` files: a run that finished or crashed since the last step still needs its step.
 2. Check the machine.
-   - Run `nvidia-smi`, `df -h /opt/p10` and `tmux ls` (it lists only your own Linux user's sessions).
+   - Run `nvidia-smi`, `df -h /opt/p10` and `tmux ls`.
    - Check that the shared services answer: `curl -s 127.0.0.1:8000/v1/models` and `curl -s 127.0.0.1:8100/health`.
-3. Work on the first unfinished core item of today's row in the README timeline that belongs to your role, A or B (README, Who does what: match it against `git config user.name`, or ask the user). Start stretch goals only after every core item of the day runs end to end.
+3. Work on the first unfinished core item of the README timeline: finish earlier rows' items first, then today's. One member does both tracks (README, Who does what); if the kickoff message limits this session to track A or B, take only that track's items. Start stretch goals only after every core item of the day runs end to end.
 4. Ask the user first before:
    - anything that needs sudo or a new secret;
    - deleting data;
@@ -23,19 +24,19 @@ README.md (imported above) is the plan: what to build, and in which order. This 
 
 ## Machine layout
 
-- **Users and clones:** each member has their own Linux user and their own clone of this repo.
+- **User and clones:** one Linux user without sudo runs Claude Code and owns the clone and `/opt/p10`; `ubuntu` does the sudo work. An optional second session uses a second clone of the same user (README, Working with Claude Code).
 - **Shared storage:** shared, git-ignored data lives in `/opt/p10/`. In each clone, `data`, `cache`, `models` and `exp` are symlinks to `/opt/p10/{data,cache,models,exp}`.
 - **Virtual environments:** they live outside the repo, in `/opt/p10/venvs/audio` and `/opt/p10/venvs/llm` (uv, Python 3.12).
-  - uv keeps their Python in `/opt/p10/python` (`UV_PYTHON_INSTALL_DIR`, set in both members' `~/.bashrc`), never in a home folder, which the other user cannot read. `readlink -f /opt/p10/venvs/*/bin/python` must point there.
-  - A creates them. Either member may add a package after telling the other, and then updates `envs/*.txt`.
+  - uv keeps their Python in `/opt/p10/python` (`UV_PYTHON_INSTALL_DIR`, set in `~/.bashrc`), so that everything the project installs stays under `/opt/p10`. `readlink -f /opt/p10/venvs/*/bin/python` must point there.
+  - After adding a package to either env, update `envs/*.txt`.
 - **Secrets:** they are in the clone's `.env` (`HF_TOKEN`, `GEMINI_API_KEY`). Never print, log or commit them. Search the clone with the Grep tool, never with a recursive grep (`-r`, `-R` or `--recursive` anywhere in the command, or `rgrep`): it prints `.env` lines into the transcript.
-- **Model cache:** downloads go to one shared Hugging Face cache, `HF_HOME=/opt/p10/models/hf` (also set in `.env`), so each model is downloaded once for both users.
-- **Shared services:** both sessions use one vLLM server and one tool server, bound to 127.0.0.1.
-  - A starts and restarts them, in A's own tmux session `services`. A tmux session belongs to one Linux user: B cannot see, attach to or stop it, or the processes in it.
+- **Model cache:** downloads go to one shared Hugging Face cache, `HF_HOME=/opt/p10/models/hf` (also set in `.env`), so each model is downloaded once, for every clone and session.
+- **Shared services:** all sessions use one vLLM server and one tool server, bound to 127.0.0.1.
+  - Start and restart them in the tmux session `services`. With a second session, only the track-A session does this.
   - Each server appends its console output to a shared log: end its command with `2>&1 | tee -a /opt/p10/exp/services/<name>.log`, where `<name>` is `tool` or `vllm` (create the folder first).
-  - Check them with the two `curl` commands above and `tail -n 50 /opt/p10/exp/services/*.log`, not with `tmux ls`.
-  - Start a copy only when both ports are free (`ss -ltn | grep -E ':(8000|8100) '` prints nothing) and `nvidia-smi` shows no leftover server. If B has to start them while A is away, B uses B's own tmux session and the same log files, and tells A.
-  - The tool server runs the `kb/` code of the clone it was started from. After B pushes a `kb/` change, the member who started it pulls and restarts it.
+  - Check them with the two `curl` commands above and `tail -n 50 /opt/p10/exp/services/*.log`.
+  - Start a copy only when both ports are free (`ss -ltn | grep -E ':(8000|8100) '` prints nothing) and `nvidia-smi` shows no leftover server.
+  - The tool server runs the `asr/` and `kb/` code of the clone it was started from: after a change to either is pushed, pull in that clone and restart the server.
   - **Tool server**, port 8100 (`asr/server.py`, FastAPI). It loads OWSM-CTC, Whisper and the RAG index once. On a 24 GB GPU, start it before vLLM; on the 48 GB GPU the order does not matter.
   - **vLLM**, port 8000:
     ```bash
@@ -83,9 +84,9 @@ The core plan uses Earnings-21 and ConEC only.
 
 ## Code to build
 
-Owners follow README "Who does what". Keep modules small, and test each one on 5 dev segments before running a full split.
+Tracks follow README "Who does what". Keep modules small, and test each one on 5 dev segments before running a full split.
 
-| Path | Owner | Content |
+| Path | Track | Content |
 |---|---|---|
 | `asr/frontend.py` | A | h0 (greedy), 5-best, word times and confidences → `cache/frontend/<split>.jsonl` |
 | `asr/server.py` | A | Tool server: `listen_full`, `listen_span`, `verify`, `/health`; `redecode_with_hints` is a stretch goal |
@@ -95,7 +96,7 @@ Owners follow README "Who does what". Keep modules small, and test each one on 5
 | `eval/metrics.py`, `eval/stats.py` | B | Normalization, entity accuracy, WER, harm, bootstrap by call, McNemar; start from `eval/edit_eval.py` |
 | `scripts/run.py` | A+B | One entry point: `--system b0\|b1q\|b1f\|agent --split dev\|eval10\|testB --config configs/<name>.yaml` |
 
-Contracts (README, System). Change them only after telling the other member.
+Contracts (README, System). A change to one goes into the same commit as the changes to every module that uses it.
 
 - **Edits:**
   - A span is [w_start, w_end) over h0 words.
@@ -103,7 +104,7 @@ Contracts (README, System). Change them only after telling the other member.
   - A segment gets at most 3 edits, or abstains.
 - **Tools:** `POST 127.0.0.1:8100/tool/<name>` with JSON arguments returns `{ok, result, latency_s, gpu_s, cache_hit}`.
 - **Run outputs:**
-  - `exp/<run_id>/outputs.jsonl`: one record per segment, with utt_id, final hypothesis, edits, abstain, tool calls, tokens and latency.
+  - `exp/<run_id>/outputs.jsonl`: one record per segment, with utt_id, final hypothesis, edits, abstain, tool calls, tokens and latency. An agent record also lists every edit the agent proposed, with the result of the evidence rule and of the CTC check, so that E4's variants without them are scored from the default run.
   - `exp/<run_id>/run.log`.
   - `results/<run_id>/config.yaml` and `results/<run_id>/metrics.json`.
   - `run_id` = `<YYYYMMDD-HHMM>_<system>_<split>_<config>`.
@@ -129,14 +130,14 @@ Contracts (README, System). Change them only after telling the other member.
 
 ## Step summaries
 
-Each finished step leaves a summary and its logs in the repo, so that the other member, later sessions and the report can see what happened without the instance's `exp/`.
+Each finished step leaves a summary and its logs in the repo, so that later sessions and the report can see what happened without the instance's `exp/`.
 
 - **A step** is a unit of work you report to the user: a numbered task from the kickoff message, an item of today's timeline row, or a finished full-split run (a front-end decode, a baseline, an agent configuration). A 5-segment test, a debugging rerun and the runs of one tuning sweep are not steps of their own: they belong to the step they serve, which lists their run_ids. A failed or abandoned step gets one too, with status `failed` or `partial`.
-- **Layout:** `steps/<YYYYMMDD-HHMM>_<A|B>_<slug>/` holds `summary.md` and `logs/`. One folder per step; never edit the other member's folders.
+- **Layout:** `steps/<YYYYMMDD-HHMM>_<A|B>_<slug>/`, where A or B is the step's track, holds `summary.md` and `logs/`. One folder per step; leave the folders of earlier steps as they are.
 - **Procedure:**
   1. Commit and push the step's code first, so that the Code row of `summary.md` names a commit on `origin/main` (`git pull --rebase` gives an unpushed commit a new hash). Then create the folder and copy the logs, for example:
      ```bash
-     python3 scripts/save_step.py new --member A --slug frontend-dev --title "OWSM front end on dev" exp/<run_id>/run.log exp/worklogs/<YYYYMMDD>_A_frontend-dev.log
+     python3 scripts/save_step.py new --track A --slug frontend-dev --title "OWSM front end on dev" exp/<run_id>/run.log exp/worklogs/<YYYYMMDD>_A_frontend-dev.log
      ```
      It copies each log into `logs/` (a file over 1 MB keeps its first 200 and last 2,000 lines), redacts keys, writes a `summary.md` template and checks the copies. The Runs row lists each run_id with the `[code]` commit from its `run.log`.
   2. Replace every TODO line in `summary.md`: what was done and why; the exact commands; headline numbers with their split and run_id; cost (wall time, GPU-hours, API dollars); problems and fixes; the next step. Inputs and outputs are named by their paths under `exp/`, `cache/` or `data/`, which stay on the instance.
@@ -147,16 +148,16 @@ Each finished step leaves a summary and its logs in the repo, so that the other 
 
 ## Test-set discipline
 
-- Tune prompts, θ and τ on dev only. B tunes all three; A supplies the front-end confidences.
+- Tune prompts, θ and τ on dev only.
 - Before the freeze, the front end may decode the test splits, but test outputs are never scored or inspected.
-- To freeze, once both members have pushed their dev configurations, the member the user names runs `git pull --rebase --autostash && git push origin main && git tag freeze-v1 && git push origin freeze-v1`.
+- Freeze when the user says so, once the dev configurations are pushed: `git pull --rebase --autostash && git push origin main && git tag freeze-v1 && git push origin freeze-v1`.
 - After the tag, new steps and results move `origin/main` past it; that is expected. Before each test run, run this in your clone, and start the run only if it prints `FROZEN` (otherwise ask the user):
   ```bash
   git pull --rebase --autostash && git fetch --tags && git diff --quiet freeze-v1 -- ':(top)' ':(top,exclude)steps' ':(top,exclude)results' ':(top,exclude)README.md' ':(top,exclude)CLAUDE.md' && test -z "$(git status --porcelain -- ':(top)' ':(top,exclude)steps' ':(top,exclude)results' ':(top,exclude)README.md' ':(top,exclude)CLAUDE.md')" && echo FROZEN
   ```
-  Before the first test run, the member who runs the tool server passes this check in their clone, then restarts the server from that clone, so that it serves the frozen `asr/` and `kb/` code.
+  Before the first test run, pass this check in the clone the tool server runs from, then restart the server from that clone, so that it serves the frozen `asr/` and `kb/` code.
 - After the freeze, each test configuration runs once. Rerun only after a crash, and say so in the commit message.
-- Each test configuration has one owner, who starts it and saves its step: A runs `b0` and the E3 variants; B runs `b1q`, `b1f`, the default agent and the E2 and E4 variants. The default agent is also E2 (b), E3 (both) and E4 (budget 8), so it runs once per split and serves all four.
+- The default agent is also E2 (b), E3 (both) and E4 (budget 8), so it runs once per split and serves all four. E4's variants without the evidence rule and without the CTC check are scored from its outputs (Run outputs, above).
 - Before starting a test run, run `ls -d exp/*_<system>_<split>_<config>`. If it prints a folder, that configuration has already been started: do not start it again unless its `run.log` ends in a crash.
 
 ## Git
@@ -169,5 +170,5 @@ Each finished step leaves a summary and its logs in the repo, so that the other 
   - per-segment outputs that contain reference text.
 
   `results/` holds small summaries only. Logs reach the repo only as checked copies in `steps/` (Step summaries).
-- Commit under the member's own git identity. Do not add AI attribution lines, such as Co-Authored-By, to commit messages.
+- Commit under the member's git identity (PutianW, from `git config`). Do not add AI attribution lines, such as Co-Authored-By, to commit messages.
 - Edit README.md only for real changes to the plan; progress is recorded in `steps/`. README stays the single plan document.

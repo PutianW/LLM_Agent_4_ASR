@@ -1,6 +1,6 @@
 # LLM Agent for ASR Entity Correction
 
-Course project P10, due **2026-11-30**. This README is the project plan: v4, revised on 2026-11-12 after the TA meeting, with the timeline rescheduled on 2026-11-23. The earlier, longer plan and the planning research notes are in the git history (commit `6482d19`).
+Course project P10, due **2026-11-30**. This README is the project plan: v4, revised on 2026-11-12 after the TA meeting, with the timeline rescheduled on 2026-11-24 for a team of one. The earlier, longer plan and the planning research notes are in the git history (commit `6482d19`).
 
 ## In one paragraph
 
@@ -108,8 +108,9 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 
 - Every design choice is made on dev. The final configurations are frozen with a git tag before any test run, and each test configuration runs once.
 - E1–E4 are developed on dev and reported on Earnings Eval-10. Test-B and LibriSpeech are stretch goals (see Timeline).
+- The evidence rule and the CTC check act only on the agent's final edits, so E4's variants without them are scored from the default agent's logged edits and need no runs of their own.
 
-| ID | Question | Variants | Owner |
+| ID | Question | Variants | Track |
 |---|---|---|---|
 | E1 | Main result | B0, B1-Q, B1-F and the agent on Eval-10. If time allows, also on Test-B and on LibriSpeech, where B1-Q and the agent also run without a list. | A+B |
 | E2 | Agentic flow | (a) Fixed pipeline: for the 3 lowest-confidence spans, run `lookup_terms`, `search_docs` (span text) and `listen_span` (hints: top-5 lookups); once per segment, run `listen_full` and `redecode_with_hints` (hints: top-10 lookups); then one LLM decision, verified only by the harness's CTC check. (b) ReAct: the agent picks tools step by step (default). (c) Plan → act → verify. (d) Proposer + critic: a second LLM pass must approve each edit. | B |
@@ -131,14 +132,14 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 
 ## Timeline
 
-The project is due on **2026-11-30 (Mon)**. Status on 2026-11-23: only the planning scripts listed under Repository exist, and implementation starts now. From then on, progress is recorded in `steps/`, one folder per finished step. The work runs on the AWS instance with Claude Code (`CLAUDE.md` has the operating instructions).
+The project is due on **2026-11-30 (Mon)**. Status on 2026-11-24: only the planning scripts listed under Repository exist, and implementation starts now. The team is now one member, who does both tracks (Who does what), so the work starts a day later than first planned and the rows below are compressed. From then on, progress is recorded in `steps/`, one folder per finished step. The work runs on the AWS instance with Claude Code (`CLAUDE.md` has the operating instructions).
 
 | Day | Core deliverable: done when it runs end to end and writes `results/` |
 |---|---|
-| Mon 11-23 | Instance up, environments and models installed; Earnings-21 + ConEC downloaded; manifests and entities for dev, Eval-10 and Test-B; OWSM front end and B0 on dev |
-| Tue 11-24 | Tools `listen_full`, `listen_span`, `verify`, `lookup_terms` and `search_docs`; agent v0 (ReAct + harness), B1-Q and B1-F on dev; front end on Eval-10 and Test-B overnight |
-| Wed 11-25 | θ, τ and the prompt tuned on dev; on dev, E2 (a) vs (b), E3 tool groups, and E4 without the evidence rule and without the CTC check; configurations frozen with `git tag freeze-v1` |
-| Thu–Fri 11-26/27 | Unattended test runs on Eval-10 (E1–E4); E1 systems on Test-B if time |
+| Tue 11-24 | Instance up, environments and models installed; Earnings-21 + ConEC downloaded; manifests and entities for dev, Eval-10 and Test-B; `eval/metrics.py`; OWSM front end and B0 on dev; front end on Eval-10 and Test-B overnight |
+| Wed 11-25 | Tools `listen_full`, `listen_span`, `verify`, `lookup_terms` and `search_docs`; agent v0 (ReAct + harness), B1-Q and B1-F on dev |
+| Thu 11-26 | θ, τ and the prompt tuned on dev; on dev, E2 (a) vs (b), E3 tool groups, and E4 without the evidence rule and without the CTC check; configurations frozen with `git tag freeze-v1` |
+| Fri 11-27 | Unattended test runs on Eval-10 (E1–E4), finishing overnight if needed |
 | Sat 11-28 | Statistics, tables, figures; error analysis (E5) on at least 50 cases (100 if time) |
 | Sun 11-29 | Report and poster |
 | Mon 11-30 | Final check and submission |
@@ -156,18 +157,18 @@ The project is due on **2026-11-30 (Mon)**. Status on 2026-11-23: only the plann
 
 ## Who does what
 
-Fill in GitHub usernames: A = ____, B = ____.
+One member, PutianW, does all the work. A and B name its two tracks, which the Track columns and the step folders use:
 
 - **A (audio and data):** AWS setup, data preparation, OWSM front end, ASR tools.
 - **B (LLM and evaluation):** agent loop and harness, knowledge tools (lookup, RAG), LLM-only baselines, metrics and statistics.
-- **Both:** error analysis and the report.
+- **Both tracks:** error analysis and the report.
 
 ## Compute: AWS
 
 - **Recommended instance: `g6e.2xlarge`** in us-east-1: 1× L40S 48 GB, 8 vCPU, 64 GiB RAM, $2.24/h on-demand.
   - One GPU holds everything at full size: Qwen2.5-7B in vLLM, OWSM-CTC, Whisper large-v3 and the RAG embedder. No memory tuning is needed, which matters with one week left.
   - It decodes about 1.4× faster than an A10G and has room for many parallel requests.
-  - 8 vCPU and 64 GiB RAM are enough for both members' Claude Code sessions plus data preparation.
+  - 8 vCPU and 64 GiB RAM are enough for one or two Claude Code sessions plus data preparation.
 - **Budget option: `g5.2xlarge`** (1× A10G 24 GB, 8 vCPU, 32 GiB RAM, $1.21/h). It needs the 24 GB recipe:
   - vLLM with `--gpu-memory-utilization 0.75 --max-model-len 8192`;
   - OWSM-CTC and `whisper-large-v3-turbo` in fp16 in the tool server, started before vLLM;
@@ -180,12 +181,12 @@ Cost for the remaining week, at on-demand prices checked in November 2026:
 
 | Item | Assumption | Estimate |
 |---|---|---|
-| `g6e.2xlarge` at $2.24/h | 100–170 h: on during work hours and the unattended test runs, at most 24/7 until Nov 30 | $225–380 |
+| `g6e.2xlarge` at $2.24/h | 100–145 h: on during work hours and the unattended test runs, at most 24/7 from Nov 24 to Nov 30 | $225–325 |
 | 200 GB gp3 at $0.08/GB-month | about one week; delete the volume after submission | ~$5 |
 | Gemini API for B1-F, `gemini-3.8-flash` at $0.75 / $3.75 per 1M input / output tokens | ≈ $0.005 per prompt (~2k input + ~1k output tokens): ≈ $4 per dev pass, ≈ $10 on Eval-10, ≈ $23 on Test-B | $20–50 |
-| **Total** | | **≈ $250–435** |
+| **Total** | | **≈ $250–380** |
 
-- With `g5.2xlarge`, the GPU line drops to about $120–205.
+- With `g5.2xlarge`, the GPU line drops to about $120–175.
 - `gemini-4-carbon` on Eval-10 (stretch) adds about $26 at its price until Nov 30 ($2 / $10).
 - Stop the instance whenever nothing is running, and set an AWS Budgets alert, e.g. at $100, $200 and $300.
 
@@ -196,19 +197,18 @@ The work runs in Claude Code sessions on the instance itself, because a cloud ch
 - `CLAUDE.md`, the operating instructions, which Claude Code loads at the start of every session;
 - `.claude/settings.json`, the shared permission rules.
 
-**One-time setup, done by a person (about 30 min):**
-1. Launch the instance and SSH in.
-2. Create one Linux user per member (`sudo adduser <name>`), so that each has their own Claude login and git identity. Create a shared folder `/opt/p10` owned by a group `p10` (setgid, mode 2775), with the subfolders `data`, `cache`, `models`, `exp`, `venvs` and `python`.
-   - In both users' `~/.bashrc`, set `umask 002`, `HF_HOME=/opt/p10/models/hf` and `UV_PYTHON_INSTALL_DIR=/opt/p10/python`, before anyone creates a venv.
-   - Without `UV_PYTHON_INSTALL_DIR`, uv puts Python 3.12 in one user's home folder, and the other user cannot run the shared venvs.
+**One-time setup, done by a person (about 45 min):**
+1. Launch the instance (Compute: AWS) with SSH open only to your own IP, and SSH in as `ubuntu`.
+2. Create a Linux user for the work, without sudo (`sudo adduser --disabled-password <name>`), so that Claude Code cannot run sudo; keep `ubuntu` for admin tasks. Create a folder `/opt/p10` with the subfolders `data`, `cache`, `models`, `exp`, `venvs` and `python`, owned by that user.
+   - In the user's `~/.bashrc`, set `HF_HOME=/opt/p10/models/hf` and `UV_PYTHON_INSTALL_DIR=/opt/p10/python`, before creating a venv, so that models and uv's Python 3.12 stay under `/opt/p10`.
 3. Install the tools:
-   - `sudo apt-get install -y tmux git poppler-utils ffmpeg`;
-   - uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`;
-   - Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`.
-4. Clone the repo into your home folder, and link the shared folders inside the clone: `for d in data cache models exp; do ln -s /opt/p10/$d $d; done`. Give each user a deploy key with write access (repo → Settings → Deploy keys), so that you can push. Put `HF_TOKEN` and `GEMINI_API_KEY` in `.env` inside the clone; it is git-ignored. Create it with `install -m 600 /dev/null .env` and fill it in an editor, so that the keys stay out of the shell history.
+   - as `ubuntu`: `sudo apt-get install -y tmux git poppler-utils ffmpeg`;
+   - as the user, uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`;
+   - as the user, Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`.
+4. As the user, clone the repo into your home folder, and link the shared folders inside the clone: `for d in data cache models exp; do ln -s /opt/p10/$d $d; done`. Add a deploy key with write access (repo → Settings → Deploy keys), so that you can push. Put `HF_TOKEN` and `GEMINI_API_KEY` in `.env` inside the clone; it is git-ignored. Create it with `install -m 600 /dev/null .env` and fill it in an editor, so that the keys stay out of the shell history.
 5. Start Claude Code.
    - The first time, run plain `claude` in the clone to log in and trust the folder, then `/exit`. To log in, press `c` to copy the login URL, open it in a laptop browser, and paste the code back.
-   - Then start the working session inside tmux: `tmux new -A -s p10-<name>`, then `claude --remote-control "p10-<name>"`. If the footer shows no `/rc active`, type `/remote-control p10-<name>`.
+   - Then start the working session inside tmux: `tmux new -A -s p10`, then `claude --remote-control "p10"`. If the footer shows no `/rc active`, type `/remote-control p10`.
    - Keep the default auto permission mode. Accept-edits mode would ask for approval of almost every command.
    - If Claude Code asks whether to allow reads outside the working directories, allow them. Do not choose the option that blocks such reads: a folder that only `.claude/settings.json` adds, such as `/opt/p10`, does not count for that block, so Claude would lose `data/`, `cache/`, `models/` and `exp/`.
    - Remote Control lets you follow and steer the session from claude.ai/code or the Claude app, which is handy during the Thanksgiving runs.
@@ -217,13 +217,13 @@ The work runs in Claude Code sessions on the instance itself, because a cloud ch
 
 **Kickoff prompt:**
 
-> Today is &lt;date&gt; and I am member &lt;A or B&gt;. Read README.md and CLAUDE.md, check the current state (git log, `/opt/p10`, the shared services), and continue with the first unfinished core item of today's timeline row that belongs to my role. Ask me before any step that needs sudo or a secret, or that would spend beyond the README budget.
+> Today is &lt;date&gt;. I am the only member and do both tracks. Read README.md and CLAUDE.md, check the current state (git log, `steps/`, `/opt/p10`, the shared services), and continue with the first unfinished core item of the timeline. Ask me before any step that needs sudo or a secret, or that would spend beyond the README budget.
 
-**Two members at once:**
-- Work in separate clones, one per Linux user.
-- Split work by area: A takes `data_prep/` and `asr/`; B takes `kb/`, `agent/`, `baselines/` and `eval/`.
-- Pull before you start, and push small commits.
-- Both sessions share one vLLM server and one tool server, which A runs (CLAUDE.md, Machine layout).
+**A second session (optional):**
+- To work on both tracks at once, run a second session in a second clone of the same user (`~/p10-b`, with the same four links and with the first clone's `.env` linked in), in its own tmux session.
+- Name each session's track in its kickoff: "This session works on track A only" or "track B only".
+- The track-A session runs the shared services. After the track-B session pushes a `kb/` change, ask the track-A session to pull and restart the tool server.
+- Two sessions use up the Claude subscription's usage limits about twice as fast.
 
 ## Repository
 

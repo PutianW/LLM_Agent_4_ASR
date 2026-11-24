@@ -2,10 +2,10 @@
 """Save a finished step in the repo: a summary plus checked copies of its logs (CLAUDE.md, Step summaries).
 
 Usage:
-  python3 scripts/save_step.py new --member A --slug frontend-dev --title "OWSM front end on dev" [--status done] [LOG ...]
+  python3 scripts/save_step.py new --track A --slug frontend-dev --title "OWSM front end on dev" [--status done] [LOG ...]
   python3 scripts/save_step.py check [steps/<step_id> ...]
 
-new    Creates steps/<YYYYMMDD-HHMM>_<A|B>_<slug>/ with summary.md (a template to fill in) and logs/,
+new    Creates steps/<YYYYMMDD-HHMM>_<A|B>_<slug>/ (A or B is the step's track) with summary.md (a template to fill in) and logs/,
        which holds a copy of each LOG: progress-bar redraws collapsed, colour codes removed, keys
        redacted, and a file over 1 MB cut to its first 200 and last 2,000 lines.
 check  Must end with OK before a step folder is committed. With no folder given, checks every folder
@@ -82,7 +82,7 @@ SUMMARY_TEMPLATE = """# {title}
 | Field | Value |
 |---|---|
 | Step | `{step_id}` |
-| Member | {member} |
+| Track | {member} |
 | Status | {status} |
 | Saved | {saved} |
 | Code | `{code}` |
@@ -495,7 +495,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     p_new = sub.add_parser("new", help="create a step folder from its logs")
-    p_new.add_argument("--member", required=True, choices=["A", "B"])
+    p_new.add_argument("--track", "--member", dest="member", required=True, choices=["A", "B"],
+                       help="the step's track: A (audio and data) or B (LLM and evaluation)")
     p_new.add_argument("--slug", required=True, help="short name, e.g. frontend-dev")
     p_new.add_argument("--title", required=True, help="one line, e.g. 'OWSM front end on dev'")
     p_new.add_argument("--status", default="done", choices=["done", "partial", "failed"])
