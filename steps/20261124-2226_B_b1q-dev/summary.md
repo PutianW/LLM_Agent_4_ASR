@@ -1,4 +1,4 @@
-# B1-Q baseline on dev (gemini-3.8-flash for B1-F)
+# B1-Q baseline on dev
 
 | Field | Value |
 |---|---|
