@@ -102,7 +102,7 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 |---|---|
 | B0 | CTC only: OWSM-CTC v4 1B greedy output |
 | B1-Q | LLM reasoning only, same model. Qwen2.5-7B gets, in one prompt: h0 with confidence marks, the 5-best list and the call's word list (words only, comma-separated; at most about 5.3k tokens). No audio, no tools. |
-| B1-F | LLM reasoning only, stronger model: the same prompt sent to an API model (default `gemini-3.8-flash`; `gemini-4-carbon` on Eval-10 if budget allows). Runs only with the word list. Its thinking budget is the smallest that does not lower dev accuracy, then frozen. |
+| B1-F | LLM reasoning only, stronger model: the same prompt sent to an API model, `gemini-3.8-flash`. Runs only with the word list. Its thinking budget is the smallest that does not lower dev accuracy, then frozen. |
 | Agent | Qwen2.5-7B with the tools and harness above |
 
 ## Experiments
@@ -151,8 +151,7 @@ The project is due on **2026-11-30 (Mon)**. Status on 2026-11-24: only the plann
 - LibriSpeech;
 - E2 (c) and (d);
 - leaving out one tool at a time;
-- tool budget 16;
-- `gemini-4-carbon` on Eval-10.
+- tool budget 16.
 
 **Never cut:** E1 on Eval-10, E2 (a) vs (b), E3's tool groups, E4's evidence rule and CTC check, and E5.
 
@@ -188,7 +187,6 @@ Cost for the remaining week, at on-demand prices checked in November 2026:
 | **Total** | | **≈ $250–380** |
 
 - With `g5.2xlarge`, the GPU line drops to about $120–175.
-- `gemini-4-carbon` on Eval-10 (stretch) adds about $26 at its price until Nov 30 ($2 / $10).
 - Stop the instance whenever nothing is running, and set an AWS Budgets alert, e.g. at $100, $200 and $300.
 
 ## Working with Claude Code on the instance
