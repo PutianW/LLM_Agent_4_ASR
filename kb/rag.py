@@ -42,19 +42,21 @@ def embedder(device=None):
 
 def pdf_pages(path):
     from pypdf import PdfReader
-    try:
-        reader = PdfReader(str(path))
-    except Exception:  # noqa: BLE001 - a broken PDF gives no passages rather than no index
-        return []
     pages = []
-    for k, page in enumerate(reader.pages, 1):
-        try:
-            text = page.extract_text() or ''
-        except Exception:  # noqa: BLE001
-            text = ''
-        text = re.sub(r'\s+', ' ', text).strip()
-        if text:
-            pages.append((k, text))
+    try:  # a PDF that cannot be read gives no passages rather than no index
+        reader = PdfReader(str(path))
+        if reader.is_encrypted:
+            reader.decrypt('')  # the press releases are encrypted with an empty password (needs `cryptography`)
+        for k, page in enumerate(reader.pages, 1):
+            try:
+                text = page.extract_text() or ''
+            except Exception:  # noqa: BLE001
+                text = ''
+            text = re.sub(r'\s+', ' ', text).strip()
+            if text:
+                pages.append((k, text))
+    except Exception as e:  # noqa: BLE001
+        print(f'[rag] {path.name}: unreadable ({type(e).__name__}); skipped', flush=True)
     return pages
 
 
