@@ -1,0 +1,43 @@
+2026-11-25 03:42:18 INFO p10: [code] f985873
+2026-11-25 03:42:18 INFO p10: [run] 20261125-0342_b1f_eval10_b1f system=b1f split=eval10 config=configs/b1f.yaml limit=none
+2026-11-25 03:42:18 INFO p10: [resume] 0 of 1849 segments already in /home/putian/LLM_Agent_4_ASR/exp/20261125-0342_b1f_eval10_b1f/outputs.jsonl; 1849 to run
+2026-11-25 03:42:48 INFO p10: [progress] 50/1849
+2026-11-25 03:43:23 INFO p10: [progress] 100/1849
+2026-11-25 03:43:52 INFO p10: [progress] 150/1849
+2026-11-25 03:44:18 INFO p10: [progress] 200/1849
+2026-11-25 03:44:44 INFO p10: [progress] 250/1849
+2026-11-25 03:45:06 INFO p10: [progress] 300/1849
+2026-11-25 03:45:38 INFO p10: [progress] 350/1849
+2026-11-25 03:46:08 INFO p10: [progress] 400/1849
+2026-11-25 03:46:38 INFO p10: [progress] 450/1849
+2026-11-25 03:47:07 INFO p10: [progress] 500/1849
+2026-11-25 03:47:37 INFO p10: [progress] 550/1849
+2026-11-25 03:48:10 INFO p10: [progress] 600/1849
+2026-11-25 03:48:47 INFO p10: [progress] 650/1849
+2026-11-25 03:49:22 INFO p10: [progress] 700/1849
+2026-11-25 03:49:40 WARNING p10: [retry] Gemini: HTTP 504; retrying in 2 s
+2026-11-25 03:49:53 INFO p10: [progress] 750/1849
+2026-11-25 03:50:27 INFO p10: [progress] 800/1849
+2026-11-25 03:50:54 INFO p10: [progress] 850/1849
+2026-11-25 03:51:24 INFO p10: [progress] 900/1849
+2026-11-25 03:51:52 INFO p10: [progress] 950/1849
+2026-11-25 03:52:17 INFO p10: [progress] 1000/1849
+2026-11-25 03:52:48 INFO p10: [progress] 1050/1849
+2026-11-25 03:53:23 INFO p10: [progress] 1100/1849
+2026-11-25 03:53:54 INFO p10: [progress] 1150/1849
+2026-11-25 03:54:21 INFO p10: [progress] 1200/1849
+2026-11-25 03:54:51 INFO p10: [progress] 1250/1849
+2026-11-25 03:55:16 INFO p10: [progress] 1300/1849
+2026-11-25 03:55:48 INFO p10: [progress] 1350/1849
+2026-11-25 03:56:22 INFO p10: [progress] 1400/1849
+2026-11-25 03:56:50 INFO p10: [progress] 1450/1849
+2026-11-25 03:57:22 INFO p10: [progress] 1500/1849
+2026-11-25 03:57:54 INFO p10: [progress] 1550/1849
+2026-11-25 03:58:23 INFO p10: [progress] 1600/1849
+2026-11-25 03:58:56 INFO p10: [progress] 1650/1849
+2026-11-25 03:59:28 INFO p10: [progress] 1700/1849
+2026-11-25 03:59:58 INFO p10: [progress] 1750/1849
+2026-11-25 04:00:26 INFO p10: [progress] 1800/1849
+2026-11-25 04:00:55 INFO p10: [retries] gemini=1
+2026-11-25 04:01:04 INFO p10: [metrics] split=eval10 segments=1849 outputs=1849 edited=765 abstained=1084 tool_calls=0 prompt_tokens=4629120 completion_tokens=157035 thought_tokens=109213 api_usd=4.4703 latency_s_mean=4.82 retries=1 wall_s=1116.7 entity_acc=0.8732 (n=2351, h0 0.6699) wer=0.0836 (h0 0.094) entity_wer=0.1128 (h0 0.2935) raw_cased_entity_acc=0.7703 fixed=489 broken=11 worse_segments=51 better_segments=630
+[exit] 0 2026-11-25T04:01:04+00:00
