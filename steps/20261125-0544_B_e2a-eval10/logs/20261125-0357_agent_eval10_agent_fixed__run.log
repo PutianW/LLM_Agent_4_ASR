@@ -1,0 +1,42 @@
+2026-11-25 03:57:52 INFO p10: [code] 1b9fa51
+2026-11-25 03:57:52 INFO p10: [run] 20261125-0357_agent_eval10_agent_fixed system=agent split=eval10 config=configs/agent_fixed.yaml limit=none
+2026-11-25 03:57:52 INFO p10: [resume] 0 of 1849 segments already in /home/putian/LLM_Agent_4_ASR/exp/20261125-0357_agent_eval10_agent_fixed/outputs.jsonl; 1849 to run
+2026-11-25 03:59:41 INFO p10: [progress] 50/1849
+2026-11-25 04:01:18 INFO p10: [progress] 100/1849
+2026-11-25 04:02:59 INFO p10: [progress] 150/1849
+2026-11-25 04:04:51 INFO p10: [progress] 200/1849
+2026-11-25 04:07:42 INFO p10: [progress] 250/1849
+2026-11-25 04:09:26 INFO p10: [progress] 300/1849
+2026-11-25 04:10:29 INFO p10: [progress] 350/1849
+2026-11-25 04:11:53 INFO p10: [progress] 400/1849
+2026-11-25 04:13:46 INFO p10: [progress] 450/1849
+2026-11-25 04:15:39 INFO p10: [progress] 500/1849
+2026-11-25 04:17:18 INFO p10: [progress] 550/1849
+2026-11-25 04:18:55 INFO p10: [progress] 600/1849
+2026-11-25 04:20:08 INFO p10: [progress] 650/1849
+2026-11-25 04:21:59 INFO p10: [progress] 700/1849
+2026-11-25 04:23:28 INFO p10: [progress] 750/1849
+2026-11-25 04:25:08 INFO p10: [progress] 800/1849
+2026-11-25 04:27:45 INFO p10: [progress] 850/1849
+2026-11-25 04:31:36 INFO p10: [progress] 900/1849
+2026-11-25 04:35:47 INFO p10: [progress] 950/1849
+2026-11-25 04:39:40 INFO p10: [progress] 1000/1849
+2026-11-25 04:43:20 INFO p10: [progress] 1050/1849
+2026-11-25 04:46:59 INFO p10: [progress] 1100/1849
+2026-11-25 04:50:43 INFO p10: [progress] 1150/1849
+2026-11-25 04:55:36 INFO p10: [progress] 1200/1849
+2026-11-25 04:59:39 INFO p10: [progress] 1250/1849
+2026-11-25 05:03:51 INFO p10: [progress] 1300/1849
+2026-11-25 05:07:02 INFO p10: [progress] 1350/1849
+2026-11-25 05:10:37 INFO p10: [progress] 1400/1849
+2026-11-25 05:15:23 INFO p10: [progress] 1450/1849
+2026-11-25 05:19:29 INFO p10: [progress] 1500/1849
+2026-11-25 05:23:01 INFO p10: [progress] 1550/1849
+2026-11-25 05:26:16 INFO p10: [progress] 1600/1849
+2026-11-25 05:29:34 INFO p10: [progress] 1650/1849
+2026-11-25 05:32:33 INFO p10: [progress] 1700/1849
+2026-11-25 05:36:08 INFO p10: [progress] 1750/1849
+2026-11-25 05:40:24 INFO p10: [progress] 1800/1849
+2026-11-25 05:43:41 INFO p10: [retries] llm=0 tools=0
+2026-11-25 05:43:49 INFO p10: [metrics] split=eval10 segments=1849 outputs=1849 edited=1064 abstained=785 tool_calls=10294 prompt_tokens=2608165 completion_tokens=223628 thought_tokens=0 api_usd=0.0 latency_s_mean=54.79 retries=0 wall_s=6348.5 entity_acc=0.7397 (n=2351, h0 0.6699) wer=0.0915 (h0 0.094) entity_wer=0.2332 (h0 0.2935) raw_cased_entity_acc=0.6359 fixed=195 broken=31 worse_segments=310 better_segments=465
+[exit] 0 2026-11-25T05:43:49+00:00

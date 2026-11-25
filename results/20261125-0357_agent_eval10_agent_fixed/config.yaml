@@ -1,0 +1,25 @@
+system: agent
+split: eval10
+config_path: configs/agent_fixed.yaml
+config:
+  system: agent
+  flow: fixed
+  frontend: cache/frontend/{split}.jsonl
+  llm:
+    url: http://127.0.0.1:8000/v1
+    model: Qwen/Qwen2.5-7B-Instruct
+  tools:
+  - listen_full
+  - listen_span
+  - verify
+  - lookup_terms
+  - search_docs
+  theta: 0.5
+  tau: -15.0
+  evidence_rule: false
+  ctc_check: true
+  fake_tools: false
+  concurrency: 16
+run_id: 20261125-0357_agent_eval10_agent_fixed
+code: 1b9fa51
+frontend: cache/frontend/eval10.jsonl
