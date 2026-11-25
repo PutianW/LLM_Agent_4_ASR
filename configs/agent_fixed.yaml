@@ -1,6 +1,7 @@
 # E2 (a), the fixed pipeline (agent/flow_fixed.py): lookup_terms, search_docs and listen_span (hints: top 5 lookups) for
-# the 3 lowest-confidence spans, listen_full once, then one LLM decision; the harness logs both checks for every edit
-# (README: (a) is verified only by the CTC check; eval/rescore.py scores it with and without the evidence rule).
+# the 3 lowest-confidence spans, listen_full once, then one LLM decision, verified only by the harness's CTC check
+# (README, E2). The harness still logs both checks for every proposed edit, so eval/rescore.py also scores (a) with the
+# full harness from the same run.
 system: agent
 flow: fixed
 frontend: cache/frontend/{split}.jsonl
@@ -10,7 +11,7 @@ theta: 0.5          # word confidence below which a word is marked. Tuned on dev
 tau: -15.0          # CTC check: keep an edit when verify's delta >= tau. Tuned on dev (11-24, eval/rescore.py over the
                     # logged edits of agent v1, E2 (a) and E3 kb): entity accuracy peaks for tau -27.5 to -15 and
                     # -15 is the most conservative value on that plateau
-evidence_rule: true
+evidence_rule: false  # README: (a) is verified only by the CTC check (dev 11-25: 768 correct; with the rule 765)
 ctc_check: true
 fake_tools: false
 concurrency: 16
