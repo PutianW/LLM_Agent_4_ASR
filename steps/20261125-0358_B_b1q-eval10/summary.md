@@ -30,7 +30,7 @@ eval10, 1,849 segments, 2,351 core entities; run `20261125-0343_b1q_eval10_b1q` 
 - harm: entities fixed / broken 107 / 78; segments better / worse 337 / 551; harmful edit rate 62.1%; share of segments made worse 29.8%
 - behaviour: 1,260 segments edited, 1,917 edits, 0.00 tool calls, 2,550 prompt and 69 completion tokens and 7.1 s per segment
 
-Dev for comparison: 70.72%, WER 8.37%, 213 of 704 segments worse. On Eval-10 too, B1-Q gains entities (+44 net) but raises WER: it edits 1,260 of 1,849 segments and makes 551 worse.
+Dev for comparison: 70.72%, WER 8.37%, 213 of 704 segments worse. On Eval-10 too, B1-Q gains entities (+29 net: 107 fixed, 78 broken) but raises WER: it edits 1,260 of 1,849 segments and makes 551 worse.
 
 ## Cost
 
