@@ -9,10 +9,12 @@ For each pair A -> B it reports B - A for core entity accuracy and for WER:
 Systems are given as label=run_id[:variant] as in analysis/eval_table.py (a variant is rebuilt from the run's logged
 checks at its own tau); pairs as "A>B" over the labels.
 
-Usage:  python -I analysis/stats.py <split> --system L=RUN[:variant] ... --pair A>B ...
-Prints a Markdown table (scores only, no text). Test splits are refused before freeze-v1 exists.
+Usage:  python -I analysis/stats.py <split> --system L=RUN[:variant] ... --pair A>B ... [--out PREFIX]
+Prints a Markdown table (scores only, no text); with --out it also writes PREFIX.md and PREFIX.json (one object per pair,
+for the report's tables). Test splits are refused before freeze-v1 exists.
 """
 import argparse
+import json
 import random
 import sys
 from collections import defaultdict
@@ -76,6 +78,7 @@ def main():
     ap.add_argument('split')
     ap.add_argument('--system', action='append', required=True)
     ap.add_argument('--pair', action='append', required=True)
+    ap.add_argument('--out', help='also write PREFIX.md and PREFIX.json')
     args = ap.parse_args()
     if args.split in TEST_SPLITS and not frozen():
         print(f'{args.split} is a test split and freeze-v1 does not exist: no scores before the freeze', file=sys.stderr)
@@ -87,12 +90,13 @@ def main():
         run_id, _, variant = rv.partition(':')
         systems[label] = per_system(segs, outputs_of(run_id, variant))
     n_calls = len(next(iter(systems.values()))[1])
-    print(f'{args.split}: {n_calls} calls; paired bootstrap over calls, {B_RESAMPLES:,} resamples (seed 0); '
-          'exact McNemar over core entities. Differences are B - A, in points.')
-    print()
-    print('| A -> B | Entity acc A / B | Δ entity acc [95% CI] | P(B better) | McNemar b / c, p | WER A / B | '
-          'Δ WER [95% CI] | P(B lower WER) |')
-    print('|---|---|---|---|---|---|---|---|')
+    lines = [f'{args.split}: {n_calls} calls; paired bootstrap over calls, {B_RESAMPLES:,} resamples (seed 0); '
+             'exact McNemar over core entities. Differences are B - A, in points.', '',
+             '| A -> B | Entity acc A / B | Δ entity acc [95% CI] | P(B better) | McNemar b / c, p | WER A / B | '
+             'Δ WER [95% CI] | P(B lower WER) |',
+             '|---|---|---|---|---|---|---|---|']
+    print('\n'.join(lines))
+    rows = []
     for pair in args.pair:
         a, _, b = pair.partition('>')
         (ea, ca), (eb, cb) = systems[a], systems[b]
@@ -104,9 +108,22 @@ def main():
         wa = sum(v[2] for v in ca.values()) / sum(v[3] for v in ca.values())
         wb = sum(v[2] for v in cb.values()) / sum(v[3] for v in cb.values())
         wlo, whi, p_wer = bootstrap(ca, cb, 2, 3, lambda x: x < 0)
-        print(f'| {a} -> {b} | {acc_a:.2%} / {acc_b:.2%} | {100 * (acc_b - acc_a):+.2f} [{100 * lo:+.2f}, {100 * hi:+.2f}] '
-              f'| {p_acc:.3f} | {bb} / {cc}, {mcnemar_exact(bb, cc):.2g} | {wa:.2%} / {wb:.2%} | '
-              f'{100 * (wb - wa):+.2f} [{100 * wlo:+.2f}, {100 * whi:+.2f}] | {p_wer:.3f} |')
+        p_mc = mcnemar_exact(bb, cc)
+        line = (f'| {a} -> {b} | {acc_a:.2%} / {acc_b:.2%} | {100 * (acc_b - acc_a):+.2f} [{100 * lo:+.2f}, '
+                f'{100 * hi:+.2f}] | {p_acc:.3f} | {bb} / {cc}, {p_mc:.2g} | {wa:.2%} / {wb:.2%} | '
+                f'{100 * (wb - wa):+.2f} [{100 * wlo:+.2f}, {100 * whi:+.2f}] | {p_wer:.3f} |')
+        print(line)
+        lines.append(line)
+        rows.append({'a': a, 'b': b, 'n_entities': len(ea), 'n_calls': n_calls,
+                     'acc_a': acc_a, 'acc_b': acc_b, 'd_acc': acc_b - acc_a, 'd_acc_ci': [lo, hi], 'p_b_better': p_acc,
+                     'mcnemar_b': bb, 'mcnemar_c': cc, 'mcnemar_p': p_mc,
+                     'wer_a': wa, 'wer_b': wb, 'd_wer': wb - wa, 'd_wer_ci': [wlo, whi], 'p_b_lower_wer': p_wer})
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out + '.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        meta = {'split': args.split, 'n_calls': n_calls, 'resamples': B_RESAMPLES, 'seed': 0,
+                'systems': dict(s.partition('=')[::2] for s in args.system), 'pairs': rows}
+        Path(args.out + '.json').write_text(json.dumps(meta, indent=1) + '\n', encoding='utf-8')
     return 0
 
 

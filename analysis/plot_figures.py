@@ -1,11 +1,16 @@
 """The report's figures, from results/tables/figures_data.json (analysis/figures_data.py). Static PNG and PDF in
 results/figures/; scores only. Runs in the plot env (analysis/requirements-plot.txt):
-  /opt/p10/venvs/plot/bin/python -I analysis/plot_figures.py
+  /opt/p10/venvs/plot/bin/python -I analysis/plot_figures.py [screen] [report] [slides]
+  screen (the default): e1_main, ablations_eval10, accuracy_harm_eval10 (PNG and PDF, screen size)
+  report: e1_main_col.pdf, accuracy_worse_col.pdf, sized for one column of the spconf report (86 mm), 7 pt text
+  slides: e1_main_slide, ablations_delta_slide (paired differences from the default agent), accuracy_worse_slide:
+          PNG for a 16:9 slide (13.33 x 7.5 in) placed at about 1:1, 13-16 pt text
 Colors follow the dataviz reference palette (light mode): categorical slots 1-3 (blue, orange, aqua), which the palette
 documents as passing every pair of the colorblind and normal-vision checks; text in the primary/secondary ink; a
 recessive grid. Every figure has a table view in results/tables/.
 """
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -162,8 +167,190 @@ def accuracy_harm():
     save(fig, 'accuracy_harm_eval10')
 
 
+COL_W = 3.39  # spconf: 178 mm text width, 6 mm column gap -> 86 mm columns
+E1_ORDER = [('b0', 'B0: OWSM-CTC'), ('b1q', 'B1-Q: Qwen, no tools'), ('agent', 'Agent: Qwen + tools'),
+            ('b1f', 'B1-F: Gemini, no tools')]
+SHORT = {'b0': 'B0', 'b1q': 'B1-Q', 'b1f': 'B1-F', 'agent': 'Agent (default)', 'e2a_ctc': '(a) CTC check only',
+         'e2a_full': '(a) full harness', 'e3_none': 'no tools', 'e3_asr': 'ASR tools only',
+         'e3_kb': 'knowledge tools only', 'e4_noev': '− evidence rule', 'e4_noctc': '− CTC check',
+         'e4_none': '− both checks', 'e4_nocontract': '− output contract'}
+GROUP = {'b0': 0, 'b1q': 0, 'b1f': 0, 'agent': 1, 'e2a_ctc': 1, 'e2a_full': 1, 'e3_none': 1, 'e3_asr': 1,
+         'e3_kb': 1, 'e4_noev': 2, 'e4_noctc': 2, 'e4_none': 2, 'e4_nocontract': 2}
+GROUP_NAMES = ['Baselines', 'Agent, E2 and E3', 'E4: a harness part removed']
+GROUP_COLORS = [INK2, BLUE, AQUA]  # baselines gray, agent family blue, E4 variants aqua; orange = errors only
+
+
+def save_as(fig, name, kinds, dpi=200):
+    """Save without timestamps, so that a redraw of unchanged data gives the same files."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    for kind in kinds:
+        meta = {'CreationDate': None} if kind == 'pdf' else {}
+        fig.savefig(OUT / f'{name}.{kind}', dpi=dpi, bbox_inches='tight', pad_inches=0.02, metadata=meta)
+    plt.close(fig)
+
+
+def e1_dots(ax, ms, lw, value_size, label_fmt):
+    """E1's four systems on both test splits: a dot per system and split with its 95% interval."""
+    for split, color, off, name in (('eval10', BLUE, 0.16, 'Eval-10'), ('testB', AQUA, -0.16, 'Test-B')):
+        sy, n = systems(split), DATA['splits'][split]
+        for i, (key, _) in enumerate(E1_ORDER):
+            s, y = sy[key], len(E1_ORDER) - 1 - i + off
+            v, lo, hi = 100 * s['acc'], 100 * s['acc_ci'][0], 100 * s['acc_ci'][1]
+            ax.plot([lo, hi], [y, y], color=color, linewidth=lw, solid_capstyle='round', zorder=2)
+            ax.plot([v], [y], marker='o', markersize=ms, color=color, markeredgecolor='white', markeredgewidth=0.8,
+                    linestyle='none', zorder=3, label=label_fmt(name, n, s) if i == 0 else None)
+            ax.annotate(f'{v:.1f}', (hi, y), xytext=(3, 0), textcoords='offset points', va='center', ha='left',
+                        fontsize=value_size, color=INK2)
+    ax.set_yticks(range(len(E1_ORDER)))
+    ax.set_yticklabels([lab for _, lab in reversed(E1_ORDER)])
+    ax.set_ylim(-0.5, len(E1_ORDER) - 0.5)
+    ax.grid(axis='x', color=GRID, linewidth=0.6)
+    ax.set_axisbelow(True)
+    ax.tick_params(axis='y', length=0)
+
+
+def report_e1():
+    with plt.rc_context({'font.size': 7, 'axes.labelsize': 7, 'xtick.labelsize': 6.5, 'ytick.labelsize': 7,
+                         'legend.fontsize': 6.5, 'figure.facecolor': 'white', 'axes.facecolor': 'white',
+                         'savefig.facecolor': 'white'}):
+        fig, ax = plt.subplots(figsize=(COL_W, 1.72))
+        e1_dots(ax, 4.2, 1.2, 6, lambda name, n, s: f"{name} ({n['n_calls']} calls)")
+        ax.set_xlim(58, 94)
+        ax.set_xlabel('Core-entity accuracy (%) with 95% interval')
+        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 0.98), ncol=2, handletextpad=0.3, borderaxespad=0.1,
+                  columnspacing=1.2)
+        save_as(fig, 'e1_main_col', ['pdf'])
+
+
+def accuracy_worse_broken(name, kinds, size, fs, ms, off, ratio, white):
+    """Accuracy against segments made worse on Eval-10, with a broken y axis so that B1-F fits."""
+    sy = systems('eval10')
+    face = {'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white'} if white else {}
+    with plt.rc_context({'font.size': fs, 'axes.labelsize': fs, 'xtick.labelsize': fs - 0.5,
+                         'ytick.labelsize': fs - 0.5, 'legend.fontsize': fs - 0.5, **face}):
+        fig, (top, bot) = plt.subplots(2, 1, sharex=True, figsize=size,
+                                       gridspec_kw={'height_ratios': [1, ratio], 'hspace': 0.08})
+        for ax in (top, bot):
+            for key, s in sy.items():
+                x, y = s['worse'], 100 * s['acc']
+                ax.plot([x], [y], marker='o', markersize=ms, color=GROUP_COLORS[GROUP[key]], markeredgecolor='white',
+                        markeredgewidth=0.7 * ms / 4.2, linestyle='none', zorder=3)
+                dx, dy = off[key]
+                ax.annotate(SHORT[key], (x, y), xytext=(dx, dy), textcoords='offset points', fontsize=fs - 0.8,
+                            color=INK, va='center', ha='left' if dx > 0 else 'right' if dx < 0 else 'center',
+                            clip_on=True)
+            ax.grid(color=GRID, linewidth=0.6 * ms / 4.2)
+            ax.set_axisbelow(True)
+        top.set_ylim(85.8, 89.2)
+        top.set_yticks([87, 89])
+        bot.set_ylim(64.6, 77.0)
+        bot.set_xlim(-25, 790)
+        top.spines['bottom'].set_visible(False)
+        top.tick_params(axis='x', length=0)
+        for ax, y, k in ((top, 0, ratio), (bot, 1, 1)):  # break marks on the y axis
+            ax.plot([-0.015, 0.015], [y - 0.02 * k, y + 0.02 * k], transform=ax.transAxes, color=INK2,
+                    linewidth=0.8 * ms / 4.2, clip_on=False)
+        bot.set_xlabel('Segments made worse (of 1,849)')
+        fig.supylabel('Core-entity accuracy (%)', x=0.0, fontsize=fs, color=INK2)
+        for c, n in zip(GROUP_COLORS, GROUP_NAMES):
+            top.plot([], [], marker='o', markersize=ms, color=c, linestyle='none', label=n)
+        top.legend(loc='center right', ncol=1, handletextpad=0.2, borderaxespad=0.1, labelspacing=0.15,
+                   bbox_to_anchor=(1.0, 0.45))
+        save_as(fig, name, kinds)
+
+
+def report_accuracy_worse():
+    off = {'b0': (4, -5), 'b1q': (0, -7), 'b1f': (5, 0), 'agent': (-4, -4), 'e2a_ctc': (4, 3), 'e2a_full': (-4, 3),
+           'e3_none': (4, 0), 'e3_asr': (-4, 0), 'e3_kb': (-4, 4), 'e4_noev': (4, 4), 'e4_noctc': (4, -4),
+           'e4_none': (-3, -6), 'e4_nocontract': (4, 0)}
+    accuracy_worse_broken('accuracy_worse_col', ['pdf'], (COL_W, 2.55), 7, 4.2, off, 5.4, True)
+
+
+def slide_e1():
+    with plt.rc_context({'font.size': 15, 'axes.labelsize': 15, 'xtick.labelsize': 14, 'ytick.labelsize': 16,
+                         'legend.fontsize': 14, 'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white'}):
+        fig, ax = plt.subplots(figsize=(12.0, 4.6))
+        e1_dots(ax, 11, 3.0, 14, lambda name, n, s: f"{name} ({n['n_calls']} calls, {s['n_entities']:,} entities)")
+        ax.set_xlim(58, 93)
+        ax.set_xlabel('Core-entity accuracy (%) with 95% bootstrap interval over calls')
+        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 0.99), ncol=2, handletextpad=0.4, borderaxespad=0.1,
+                  columnspacing=2.0)
+        save_as(fig, 'e1_main_slide', ['png'])
+
+
+def slide_ablations_delta():
+    """E2-E4 on Eval-10 as paired differences from the default agent, with 95% paired bootstrap intervals over the
+    11 calls (results/tables/significance_eval10.json, analysis/stats.py). Gray: the interval includes 0."""
+    pairs = json.loads((ROOT / 'results' / 'tables' / 'significance_eval10.json').read_text())['pairs']
+    vs_agent = {p['b']: p for p in pairs if p['a'] == 'Agent'}
+    b0 = next(p for p in pairs if p['a'] == 'B0' and p['b'] == 'Agent')
+    rows = [('E2: (a) fixed, CTC check only', 'E2 (a) CTC only'), ('E2: (a) fixed, full harness', 'E2 (a) full harness'),
+            ('E3: no tools', 'E3 none'), ('E3: ASR tools only', 'E3 ASR'), ('E3: knowledge tools only', 'E3 knowledge'),
+            ('E4: − evidence rule', 'E4 no evidence rule'), ('E4: − CTC check', 'E4 no CTC check'),
+            ('E4: − both checks', 'E4 no checks'), ('E4: − output contract', 'E4 no contract')]
+    muted = '#a8a7a2'
+    with plt.rc_context({'font.size': 14, 'axes.labelsize': 14, 'xtick.labelsize': 13, 'ytick.labelsize': 14,
+                         'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white'}):
+        fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.6), sharey=True, gridspec_kw={'width_ratios': [1.3, 1]})
+        ys = list(range(len(rows)))[::-1]
+        panels = ((axes[0], 'd_acc', 'd_acc_ci', -100 * b0['d_acc'], 1, 'Core-entity accuracy vs. default (points)'),
+                  (axes[1], 'd_wer', 'd_wer_ci', -100 * b0['d_wer'], 2, 'WER vs. default (points), lower is better'))
+        for ax, key, ci_key, b0_x, digits, xlabel in panels:
+            for y in (len(rows) - 2.5, len(rows) - 5.5):  # between the E2, E3 and E4 rows
+                ax.axhline(y, color=GRID, linewidth=1.0, zorder=0)
+            ax.axvline(0, color=INK, linewidth=1.4, zorder=1)
+            ax.axvline(b0_x, color=INK2, linewidth=1.3, linestyle=(0, (3, 3)), zorder=1)
+            top = len(rows) - 0.45
+            b0_left = b0_x < 0  # the label of the line further left goes on its left side
+            ax.annotate('B0', (b0_x, top), xytext=(-4 if b0_left else 4, 0), textcoords='offset points', fontsize=13,
+                        color=INK2, va='center', ha='right' if b0_left else 'left')
+            ax.annotate('default', (0, top), xytext=(4 if b0_left else -4, 0), textcoords='offset points',
+                        fontsize=13, color=INK, va='center', ha='left' if b0_left else 'right')
+            for y, (_, name) in zip(ys, rows):
+                pr = vs_agent[name]
+                v, lo, hi = 100 * pr[key], 100 * pr[ci_key][0], 100 * pr[ci_key][1]
+                color = BLUE if (lo > 0 or hi < 0) else muted
+                ax.plot([lo, hi], [y, y], color=color, linewidth=2.6, solid_capstyle='round', zorder=2)
+                ax.plot([v], [y], marker='o', markersize=10, color=color, markeredgecolor='white',
+                        markeredgewidth=1.2, linestyle='none', zorder=3)
+                text = f'{v:+.{digits}f}'
+                if float(text) == 0:
+                    text = f'{0:.{digits}f}'
+                neg = text.startswith('-')  # negative values are labelled on the left, away from the zero line
+                ax.annotate(text.replace('-', '−'), (lo if neg else hi, y), xytext=(-5 if neg else 5, 0),
+                            textcoords='offset points', va='center', ha='right' if neg else 'left', fontsize=13,
+                            color=INK2)
+            ax.set_xlabel(xlabel)
+            ax.grid(axis='x', color=GRID, linewidth=0.8)
+            ax.set_axisbelow(True)
+            ax.tick_params(axis='y', length=0)
+        axes[0].set_xlim(-10.3, 8.5)
+        axes[1].set_xlim(-1.0, 1.95)
+        axes[0].set_yticks(ys)
+        axes[0].set_yticklabels([lab for lab, _ in rows])
+        axes[0].set_ylim(-0.6, len(rows) - 0.1)
+        fig.tight_layout(w_pad=1.5)
+        save_as(fig, 'ablations_delta_slide', ['png'])
+
+
+def slide_accuracy_worse():
+    off = {'b0': (10, -10), 'b1q': (0, -16), 'b1f': (10, 0), 'agent': (-10, -8), 'e2a_ctc': (10, 7),
+           'e2a_full': (-10, 7), 'e3_none': (10, 0), 'e3_asr': (-10, 0), 'e3_kb': (-10, 8), 'e4_noev': (10, 9),
+           'e4_noctc': (10, -9), 'e4_none': (-8, -14), 'e4_nocontract': (10, 0)}
+    accuracy_worse_broken('accuracy_worse_slide', ['png'], (8.4, 5.6), 14, 10.5, off, 5.0, True)
+
+
 if __name__ == '__main__':
-    e1_main()
-    ablations()
-    accuracy_harm()
+    targets = sys.argv[1:] or ['screen']
+    if 'screen' in targets:
+        e1_main()
+        ablations()
+        accuracy_harm()
+    if 'report' in targets:
+        report_e1()
+        report_accuracy_worse()
+    if 'slides' in targets:
+        slide_e1()
+        slide_ablations_delta()
+        slide_accuracy_worse()
     print('figures:', sorted(p.name for p in OUT.iterdir()))
