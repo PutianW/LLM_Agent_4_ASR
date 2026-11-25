@@ -1,0 +1,6 @@
+[env] 2026-11-25T09:43:03+00:00 plot env for analysis/ figures
+/opt/p10/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12
+matplotlib 3.11.2 numpy 2.5.5
+eval10 [('b0', 66.99), ('b1q', 68.23), ('b1f', 87.32), ('agent', 71.2), ('e2a_ctc', 73.97), ('e2a_full', 73.71), ('e3_none', 65.76), ('e3_asr', 70.06), ('e3_kb', 71.59), ('e4_noev', 71.5), ('e4_noctc', 71.16), ('e4_none', 70.27), ('e4_nocontract', 75.58)]
+testB [('b0', 64.87), ('b1q', 65.66), ('b1f', 84.63), ('agent', 68.19)]
+figures: ['ablations_eval10.pdf', 'ablations_eval10.png', 'accuracy_harm_eval10.pdf', 'accuracy_harm_eval10.png', 'e1_main.pdf', 'e1_main.png']
