@@ -1,7 +1,6 @@
-# E3 (no tools: the agent prompt and the full harness, zero tools): agent v1 with these tools; the harness (evidence rule, CTC check via the tool server) is unchanged.
-# harness (output contract, evidence rule, CTC check) and a budget of 8 tool calls.
+# E3 (no tools): agent v3 with the agent prompt and the full harness but zero tools; the harness (evidence rule, CTC check via the tool server) is unchanged.
 system: agent
-prompt: v1          # agent/prompts.py system_prompt(): candidates include unmarked names; look up before editing
+prompt: v3          # agent/prompts.py system_prompt(version="v3"): spans as first and last word (inclusive), listen_full first (when it has it), most doubtful candidates first
 frontend: cache/frontend/{split}.jsonl
 llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
 tools: []

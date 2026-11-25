@@ -1,7 +1,7 @@
-# E4 without the output contract: agent v2 with a free-text final answer (the corrected sentence, aligned to h0
+# E4 without the output contract: agent v3 with a free-text final answer (the corrected sentence, aligned to h0
 # with edit_eval.lev_align; no schema, no repair, no limit on edits); the evidence rule and the CTC check stay.
 system: agent
-prompt: v2          # agent/prompts.py system_prompt(version="v2"): narrow spans (w_end exclusive), listen_full first, an edit replaces exactly its span
+prompt: v3          # agent/prompts.py system_prompt(version="v3"): spans as first and last word (inclusive), listen_full first (when it has it), most doubtful candidates first
 frontend: cache/frontend/{split}.jsonl
 llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
 tools: [listen_full, listen_span, verify, lookup_terms, search_docs]
