@@ -239,6 +239,20 @@ class Loop(unittest.TestCase):
                          'Thank you, Jock. Quint Freeland is here')
         self.assertEqual(schema.edits_from_sentence(WORDS, 'Thank you, Jock. Quint Freeland is here'), [])
 
+    def test_sentence_of_keeps_times_in_the_plain_form(self):
+        words = 'The call starts at 8:30 a.m. Eastern'.split()
+        self.assertEqual(schema.sentence_of('The call starts at 8:30 a.m. Eastern', words), ' '.join(words))
+        self.assertEqual(schema.edits_from_sentence(words, schema.sentence_of(' '.join(words), words)), [])
+        self.assertEqual(schema.sentence_of('0:The 1:call 2:starts 3:at 4:8:30 5:a.m. 6:Eastern', words), ' '.join(words))
+
+    def test_span_values_are_coerced_to_integers(self):
+        from agent.tools import to_exclusive
+        self.assertEqual(to_exclusive({'w_first': '5', 'w_last': 5.0}), {'w_start': 5, 'w_end': 6})
+        self.assertEqual(to_exclusive({'w_first': 5, 'w_last': 'x', 'hints': ['a']}), {'hints': ['a']})
+        self.assertEqual(to_exclusive({'w_first': True, 'w_last': 1}), {})
+        ans = schema.from_inclusive({'abstain': False, 'edits': [{'w_first': '5', 'w_last': '5', 'replacement': 'X'}]})
+        self.assertEqual(ans['edits'], [{'replacement': 'X', 'w_start': 5, 'w_end': 6}])
+
     def test_without_the_contract_long_edits_reach_the_checks(self):
         verify_calls = []
 

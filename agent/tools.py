@@ -87,11 +87,13 @@ def to_exclusive(args):
     the cache and the logs only ever see [w_start, w_end). w_last = w_first - 1 is the gap before w_first."""
     if 'w_first' not in args and 'w_last' not in args:
         return args
+    from agent.schema import as_index
     out = {k: v for k, v in args.items() if k not in ('w_first', 'w_last')}
-    first, last = args.get('w_first', args.get('w_last')), args.get('w_last', args.get('w_first'))
-    if isinstance(first, int) and isinstance(last, int):
+    first = as_index(args.get('w_first', args.get('w_last')))
+    last = as_index(args.get('w_last', args.get('w_first')))
+    if first is not None and last is not None:
         return {**out, 'w_start': first, 'w_end': last + 1}
-    return {**out, 'w_start': first, 'w_end': last}  # not integers: the server answers with the error
+    return out  # no integral span: the server answers 'w_start and w_end must be integers'
 
 
 def inclusive_view(result):

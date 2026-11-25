@@ -43,6 +43,19 @@ _v3_item['properties'] = {'w_first': {'type': 'integer', 'minimum': 0}, 'w_last'
 _v3_item['required'] = ['w_first', 'w_last', 'replacement']
 
 
+def as_index(v):
+    """An integral word index from a model's JSON (5, 5.0 or "5"), or None (bools and anything else)."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, str) and re.fullmatch(r'\s*-?\d+\s*', v):
+        return int(v)
+    return None
+
+
 def from_inclusive(answer):
     """A v3 final answer (spans as w_first and w_last, inclusive) in the contract's form [w_start, w_end)."""
     if not isinstance(answer, dict) or not isinstance(answer.get('edits'), list):
@@ -50,9 +63,10 @@ def from_inclusive(answer):
     edits = []
     for e in answer['edits']:
         if isinstance(e, dict) and ('w_first' in e or 'w_last' in e):
-            first, last = e.get('w_first'), e.get('w_last')
-            e = {**{k: v for k, v in e.items() if k not in ('w_first', 'w_last')}, 'w_start': first,
-                 'w_end': last + 1 if isinstance(last, int) else last}
+            first, last = as_index(e.get('w_first')), as_index(e.get('w_last'))
+            e = {k: v for k, v in e.items() if k not in ('w_first', 'w_last')}
+            if first is not None and last is not None:  # otherwise validate() reports the missing span
+                e = {**e, 'w_start': first, 'w_end': last + 1}
         edits.append(e)
     return {**answer, 'edits': edits}
 
@@ -165,7 +179,10 @@ def sentence_of(raw, words):
     head, sep, tail = best.partition(':')
     if sep and len(head.split()) <= 4 and not _NUMBERED.match(best) and not (set(map(simple, head.split())) & h0):
         best = tail
-    toks = [_NUMBERED.sub('', w).rstrip('*') for w in best.strip().strip('"\u201c\u201d').split()]
+    toks = best.strip().strip('"\u201c\u201d').split()
+    if toks and toks[0].startswith('0:'):  # the numbered form "0:word 1:word ...": one number per word goes
+        toks = [_NUMBERED.sub('', w) for w in toks]  # (a plain "8:30" or "3:1" keeps its digits)
+    toks = [w.rstrip('*') if len(w) > 1 else w for w in toks]
     return ' '.join(w for w in toks if w)
 
 

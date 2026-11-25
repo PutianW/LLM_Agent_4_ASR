@@ -6,7 +6,8 @@ outputs), so the final hypothesis under any (evidence_rule, ctc_check, tau) can 
 edits that the setting keeps to h0.
 
 Usage (dev only before the freeze; scripts/run.py's rule applies: never score eval10 or testB before freeze-v1):
-  python -I eval/rescore.py exp/<run_id> --tau -10 [--no-evidence-rule] [--no-ctc-check]
+  python -I eval/rescore.py exp/<run_id> [--tau T] [--no-evidence-rule] [--no-ctc-check]
+                           (tau defaults to the run's own, from results/<run_id>/config.yaml)
   python -I eval/rescore.py exp/<run_id> --sweep-tau -30 5 1      # a table of tau values
   ... --recheck-evidence   recompute each edit's evidence-rule result with the current agent/harness.py, from the run's
                            own logged tool results and the front-end record (runs made before a harness fix become
@@ -53,7 +54,7 @@ def rebuilt(outputs, evidence_rule=True, ctc_check=True, tau=0.0):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('run_dir')
-    ap.add_argument('--tau', type=float, default=0.0)
+    ap.add_argument('--tau', type=float, default=None, help="default: the run's tau (results/<run_id>/config.yaml)")
     ap.add_argument('--no-evidence-rule', action='store_true')
     ap.add_argument('--no-ctc-check', action='store_true')
     ap.add_argument('--sweep-tau', nargs=3, type=float, metavar=('LO', 'HI', 'STEP'))
@@ -66,6 +67,13 @@ def main():
     if split in TEST_SPLITS and not frozen:
         print(f'{split} is a test split and freeze-v1 does not exist: no scores before the freeze', file=sys.stderr)
         return 2
+    if args.tau is None and not args.sweep_tau:
+        cfg_path = ROOT / 'results' / run_dir.name / 'config.yaml'
+        if not cfg_path.exists():
+            print(f'no {cfg_path.relative_to(ROOT)}: pass --tau', file=sys.stderr)
+            return 2
+        import yaml
+        args.tau = float(yaml.safe_load(cfg_path.read_text())['config']['tau'])
     outputs = read_jsonl(run_dir / 'outputs.jsonl')
     if args.recheck_evidence:
         fe = {r['utt_id']: r for r in read_jsonl(ROOT / 'cache' / 'frontend' / f'{split}.jsonl')}
