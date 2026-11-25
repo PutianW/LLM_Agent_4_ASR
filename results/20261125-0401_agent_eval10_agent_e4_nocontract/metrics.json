@@ -1,0 +1,225 @@
+{
+  "split": "eval10",
+  "counts": {
+    "segments": 1849,
+    "outputs": 1849,
+    "edited": 1299,
+    "abstained": 550,
+    "tool_calls": 7975,
+    "prompt_tokens": 24720581,
+    "completion_tokens": 935718,
+    "thought_tokens": 0,
+    "api_usd": 0.0,
+    "latency_s_mean": 52.84,
+    "retries": 0,
+    "wall_s": 6140.6
+  },
+  "scores": {
+    "segments": 1849,
+    "entity_acc": {
+      "n": 2351,
+      "correct": 1777,
+      "acc": 0.7558,
+      "h0_correct": 1575,
+      "h0_acc": 0.6699
+    },
+    "entity_acc_by_type": {
+      "PERSON": {
+        "n": 592,
+        "correct": 394,
+        "acc": 0.6655,
+        "h0_correct": 356,
+        "h0_acc": 0.6014
+      },
+      "ORG": {
+        "n": 1223,
+        "correct": 912,
+        "acc": 0.7457,
+        "h0_correct": 770,
+        "h0_acc": 0.6296
+      },
+      "GPE": {
+        "n": 325,
+        "correct": 309,
+        "acc": 0.9508,
+        "h0_correct": 296,
+        "h0_acc": 0.9108
+      },
+      "LOC": {
+        "n": 103,
+        "correct": 95,
+        "acc": 0.9223,
+        "h0_correct": 90,
+        "h0_acc": 0.8738
+      },
+      "PRODUCT": {
+        "n": 108,
+        "correct": 67,
+        "acc": 0.6204,
+        "h0_correct": 63,
+        "h0_acc": 0.5833
+      }
+    },
+    "separately_scored": {
+      "fin": {
+        "n": 62,
+        "correct": 60,
+        "acc": 0.9677,
+        "h0_correct": 58,
+        "h0_acc": 0.9355
+      },
+      "quarter": {
+        "n": 12,
+        "correct": 11,
+        "acc": 0.9167,
+        "h0_correct": 11,
+        "h0_acc": 0.9167
+      }
+    },
+    "entity_acc_raw_cased": {
+      "n": 2351,
+      "correct": 1531,
+      "acc": 0.6512,
+      "h0_correct": 1360,
+      "h0_acc": 0.5785
+    },
+    "entities_empty_after_norm": 0,
+    "wer": {
+      "ref_words": 95604,
+      "errors": 8564,
+      "wer": 0.0896,
+      "h0_errors": 8989,
+      "h0_wer": 0.094
+    },
+    "entity_wer": {
+      "entity_words": 3015,
+      "errors": 645,
+      "wer": 0.2139,
+      "h0_errors": 885,
+      "h0_wer": 0.2935
+    },
+    "harm": {
+      "segments_better": 627,
+      "segments_worse": 403,
+      "segments_text_changed": 1299,
+      "segments_changed_same_wer": 269,
+      "harmful_edit_rate": 0.3913,
+      "worse_share": 0.218,
+      "entities_fixed": 252,
+      "entities_broken": 50,
+      "entity_break_rate": 0.0317,
+      "entity_fix_rate": 0.3247,
+      "mcnemar_p": 0.0
+    },
+    "behaviour": {
+      "edited_segments": 1299,
+      "edits": 2782,
+      "abstained": 550,
+      "tool_calls_per_seg": 4.313,
+      "prompt_tokens_per_seg": 13369.7,
+      "completion_tokens_per_seg": 506.1,
+      "latency_s_per_seg": 52.836
+    },
+    "per_call": {
+      "4320211": {
+        "segments": 163,
+        "ref_words": 8678,
+        "err_hyp": 608,
+        "err_h0": 602,
+        "ent": 164,
+        "ent_hyp": 117,
+        "ent_h0": 111
+      },
+      "4341191": {
+        "segments": 280,
+        "ref_words": 14554,
+        "err_hyp": 1364,
+        "err_h0": 1406,
+        "ent": 472,
+        "ent_hyp": 392,
+        "ent_h0": 363
+      },
+      "4346818": {
+        "segments": 203,
+        "ref_words": 10983,
+        "err_hyp": 1304,
+        "err_h0": 1300,
+        "ent": 222,
+        "ent_hyp": 162,
+        "ent_h0": 145
+      },
+      "4359971": {
+        "segments": 194,
+        "ref_words": 9521,
+        "err_hyp": 775,
+        "err_h0": 827,
+        "ent": 190,
+        "ent_hyp": 143,
+        "ent_h0": 123
+      },
+      "4365024": {
+        "segments": 218,
+        "ref_words": 11622,
+        "err_hyp": 945,
+        "err_h0": 985,
+        "ent": 275,
+        "ent_hyp": 202,
+        "ent_h0": 175
+      },
+      "4366522": {
+        "segments": 85,
+        "ref_words": 4109,
+        "err_hyp": 246,
+        "err_h0": 306,
+        "ent": 129,
+        "ent_hyp": 79,
+        "ent_h0": 60
+      },
+      "4366893": {
+        "segments": 113,
+        "ref_words": 6409,
+        "err_hyp": 499,
+        "err_h0": 536,
+        "ent": 90,
+        "ent_hyp": 75,
+        "ent_h0": 68
+      },
+      "4367535": {
+        "segments": 158,
+        "ref_words": 6925,
+        "err_hyp": 644,
+        "err_h0": 727,
+        "ent": 193,
+        "ent_hyp": 130,
+        "ent_h0": 115
+      },
+      "4383161": {
+        "segments": 157,
+        "ref_words": 8893,
+        "err_hyp": 688,
+        "err_h0": 753,
+        "ent": 196,
+        "ent_hyp": 150,
+        "ent_h0": 139
+      },
+      "4384964": {
+        "segments": 214,
+        "ref_words": 9889,
+        "err_hyp": 1208,
+        "err_h0": 1239,
+        "ent": 335,
+        "ent_hyp": 262,
+        "ent_h0": 215
+      },
+      "4387332": {
+        "segments": 64,
+        "ref_words": 4021,
+        "err_hyp": 283,
+        "err_h0": 308,
+        "ent": 85,
+        "ent_hyp": 65,
+        "ent_h0": 61
+      }
+    }
+  }
+}
