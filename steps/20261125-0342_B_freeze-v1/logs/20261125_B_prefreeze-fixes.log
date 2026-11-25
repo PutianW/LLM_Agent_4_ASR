@@ -1,0 +1,8 @@
+Ran 30 tests in 0.019s
+
+OK
+
+OK
+[rescore] default tau from the run's config:
+| on | on | -15 | 0.7319 (740/1011) | 44 / 6 | 0.0779 | 122 / 100 | 330 |
+| off | on | -15 | 0.7596 (768/1011) | 72 / 6 | 0.0773 | 146 / 118 | 391 |

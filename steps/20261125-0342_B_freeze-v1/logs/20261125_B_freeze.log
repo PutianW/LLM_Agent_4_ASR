@@ -1,0 +1,22 @@
+[freeze] 2026-11-25T03:38:58+00:00 tagging freeze-v1 at f985873
+Already up to date.
+Everything up-to-date
+To github.com:PutianW/LLM_Agent_4_ASR.git
+ * [new tag]         freeze-v1 -> freeze-v1
+[freeze] tag pushed: f985873
+[freeze] 2026-11-25T03:39:05+00:00 FROZEN check in /home/putian/LLM_Agent_4_ASR (the tool server's clone)
+Already up to date.
+FROZEN
+[service] 2026-11-25T03:39:15+00:00 tool server restart after freeze-v1 (code f985873)
+[service] 2026-11-25T03:39:36+00:00 health: ok code f985873 tools 5 cache 0
+[service] 2026-11-25T03:39:36+00:00 vllm: ['Qwen/Qwen2.5-7B-Instruct']
+[frontend] eval10: decode 20261124-2124_frontend_eval10_owsm_ctc, [code] 9bb81d5 (dirty: no)
+[frontend] git diff --stat 9bb81d5 freeze-v1 -- asr/ data_prep/ configs/:
+ 12 files changed, 540 insertions(+)
+[frontend] files the front end uses (asr/frontend.py, configs/owsm_ctc.yaml, data_prep/, scripts/runlib.py) changed: 0
+[frontend] manifest sha256 matches the decode: True | records 1849
+[frontend] testB: decode 20261124-2115_frontend_testB_owsm_ctc, [code] e43c0b3 (dirty: no)
+[frontend] git diff --stat e43c0b3 freeze-v1 -- asr/ data_prep/ configs/:
+ 13 files changed, 555 insertions(+)
+[frontend] files the front end uses (asr/frontend.py, configs/owsm_ctc.yaml, data_prep/, scripts/runlib.py) changed: 0
+[frontend] manifest sha256 matches the decode: True | records 4417
