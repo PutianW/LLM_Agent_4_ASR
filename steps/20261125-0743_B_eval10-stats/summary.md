@@ -15,7 +15,7 @@ Tested the Eval-10 differences of E1-E4 for significance as README's Metrics sec
 the 11 calls (10,000 resamples, seed 0) for the difference in core entity accuracy and in WER, and the exact McNemar
 test over the 2,351 core entities. The systems are the Eval-10 runs of steps b0-eval10 ... e3-kb-eval10, and the
 variants rebuilt from logged checks (E2 (a) with the full harness; E4 without the evidence rule, without the CTC
-check, without both), with analysis/stats.py (commit after 87e9daa, analysis/ only).
+check, without both), with analysis/stats.py (commit 5f3dbaa; analysis/ is outside the frozen tree).
 
 ## How to reproduce
 
