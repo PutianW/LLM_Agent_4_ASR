@@ -1,0 +1,341 @@
+\documentclass{article}
+\usepackage{spconf,amsmath,graphicx}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{cite}
+\usepackage{amssymb}
+\usepackage{mathrsfs}
+\usepackage{blindtext}
+\usepackage{algpseudocode}
+\usepackage{algorithm}
+\usepackage{multirow}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[super]{nth}
+\usepackage{enumitem}
+\setlist{nosep}
+\setlength{\emergencystretch}{3em}
+% Example definitions.
+% --------------------
+\def\x{{\mathbf x}}
+\def\L{{\cal L}}
+
+
+\title{Audio and Knowledge Grounded LLM Agents for Named-Entity Error Correction in ASR}
+
+
+\name{
+\begin{tabular}{c}
+Putian Wang$^1$\sthanks{Equal contributions}, Jim Zhou$^{1*}$, Jinchuan Tian$^{1}$\sthanks{Assigned TA}
+\end{tabular}
+}
+\address{$^1$ Carnegie Mellon University\\
+\small{\texttt{\{putianw, jimz2\}@andrew.cmu.edu}}
+}
+
+
+
+\begin{document}
+\ninept
+\maketitle
+
+
+
+\begin{abstract}
+We study whether a tool-using large language model (LLM) agent can correct named-entity and domain-term errors in automatic speech recognition (ASR) output without any model training.
+A frozen Qwen2.5-7B-Instruct agent inspects OWSM-CTC v4 transcripts and gathers evidence with ASR tools (re-listening with Whisper, re-decoding with hint words, CTC re-scoring) and knowledge-base tools (word-list lookup and retrieval over the documents that accompany each recording). It applies at most three span edits that pass deterministic evidence and acoustic checks, and abstains otherwise.
+On Earnings-21 with ConEC contexts and on LibriSpeech rare words, we will compare the agent with the CTC model alone and with tool-free LLM correction by Qwen and a stronger Gemini model, and measure how the agentic flow, the tools, and the harness affect entity accuracy and harmful edits.
+\end{abstract}
+
+\begin{keywords}
+automatic speech recognition, large language models, LLM agents,
+named-entity correction, retrieval-augmented generation
+\end{keywords}
+
+
+
+\section{Introduction}
+\label{sec:intro}
+ASR systems often transcribe most of an utterance correctly but miss the rare words that carry the most information. For instance, names of people, companies, and products, and domain terms~\cite{earnings21,conec}.
+Generative error correction (GER) asks an LLM to rewrite the ASR N-best list into a better transcript~\cite{hyporadise}.
+It cannot recover a word that no hypothesis contains, and it often changes words that were already correct. For instance, on WSJ, 64\% of the utterances whose word error rate (WER) changes under static GER get worse~\cite{voicememory}.
+Recent agentic systems re-transcribe suspicious spans~\cite{agenticger} or retrieve entity candidates from a list~\cite{recover}.
+
+We build an agent that combines acoustic and knowledge evidence inside a deterministic harness, and ask three questions:
+
+(1) Does the tool-using agent beat the CTC output and tool-free LLM correction, including a stronger LLM?
+
+(2) Which matters most: the agentic flow, the tools, or the harness?
+
+(3) When does the agent make a transcript worse, and why?
+
+For our project, we decide to let every model stay frozen, so any gain must come from prompting and the agent infrastructure.
+
+
+
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Problem formulation}
+\label{ssec:problem}
+Let $\mathbf{x}$ be an utterance and $h_0=(w_1,\dots,w_n)$ the greedy OWSM-CTC transcript.
+Let $\mathcal{H}$ be its 5-best list and $c_i$ the confidence of word $w_i$, defined as the lowest token probability inside the word under CTC forced alignment.
+A recording may also come with knowledge: a context word list and documents.
+The system outputs $\hat h = h_0 \oplus E$, where $E$ holds at most three non-overlapping span edits $e=(s,t,r)$.
+Each edit replaces words $[s,t)$ of $h_0$ with at most four words $r$; $s=t$ inserts and an empty $r$ deletes.
+$E=\emptyset$ means that the agent abstains.
+An edit is kept only if two conditions hold.
+First, $r$ must appear in $\mathcal{H}$ or in a tool output obtained for this utterance; a tool call made with hint words is not evidence for those hint words.
+Second, the edit must pass the acoustic check
+\begin{equation}
+\Delta(e) = \log P_{\mathrm{CTC}}(h_0 \oplus e \mid \mathbf{x}) - \log P_{\mathrm{CTC}}(h_0 \mid \mathbf{x}) \ge \tau ,
+\label{eq:delta}
+\end{equation}
+where $\tau$ is tuned on development data.
+The goal is to raise entity accuracy while keeping harmful edits rare.
+
+\subsection{Agent, tools, and harness}
+\label{ssec:agent}
+The front end runs OWSM-CTC v4 (1B)~\cite{owsmctc,owsmv4} once per utterance.
+Greedy decoding gives $h_0$, CTC prefix beam search gives $\mathcal{H}$, and forced alignment gives word times and confidences.
+The agent is Qwen2.5-7B-Instruct~\cite{qwen25}, served with vLLM~\cite{vllm} and native tool calling in a ReAct loop~\cite{react}.
+Its prompt shows $h_0$ and the 5-best list, with low-confidence spans marked in $h_0$: runs of words with $c_i<\theta$, plus positions where $\mathcal{H}$ disagrees.
+The agent may call the six tools in Table~\ref{tab:tools}: four ASR tools and two knowledge-base tools.
+It reaches the word list only through \texttt{lookup\_terms}.
+
+The harness is the deterministic code around the LLM (Algorithm~\ref{alg:agent}).
+After at most eight tool calls, a final call with schema-constrained JSON output returns the edits.
+Invalid output gets one repair attempt, after which the agent abstains.
+Repeated calls are served from a cache, and every step is logged.
+Each edit must then pass the evidence rule and Eq.~\eqref{eq:delta}.
+We compare four agentic flows: (a)~a fixed pipeline that runs the tools on the three lowest-confidence spans and then makes one LLM decision; (b)~ReAct, where the agent picks tools step by step (default); (c)~plan, act, then verify; and (d)~a proposer with a critic, a second LLM pass that must approve each edit.
+
+\begin{table}[t]
+\centering
+\caption{Agent tools. Optional hint words go into Whisper's prompt or OWSM-CTC's text prompt.}
+\label{tab:tools}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.37\columnwidth}p{0.59\columnwidth}@{}}
+\toprule
+Tool & Returns \\
+\midrule
+\texttt{listen\_full} & Whisper~\cite{whisper} transcript of the utterance, optionally with hint words \\
+\texttt{listen\_span} & Whisper transcript of one span, cropped with 0.5--1\,s of context; hallucination-like output is rejected \\
+\texttt{redecode\_with\_hints} & OWSM-CTC output re-decoded with hint words as a text prompt \\
+\texttt{verify} & $\Delta(e)$ of Eq.~\eqref{eq:delta} for a proposed edit, with per-word alignment scores \\
+\midrule
+\texttt{lookup\_terms} & Closest context-list entries for a span (exact, fuzzy, and phonetic match) \\
+\texttt{search\_docs} & Top passages retrieved~\cite{rag} from the recording's documents \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{algorithm}[t]
+\caption{Agent loop with harness}
+\label{alg:agent}
+\small
+\begin{algorithmic}[1]
+\Require $h_0$, $\mathcal{H}$, confidences $c$, tools, budget $B=8$
+\State $O \gets \emptyset$ \Comment{tool observations}
+\For{$k = 1,\dots,B$}
+  \State $a_k \gets \mathrm{LLM}(h_0, \mathcal{H}, \mathrm{marks}_\theta(c), O)$
+  \If{$a_k$ is \textsc{stop}} \textbf{break} \EndIf
+  \State $O \gets O \cup \{\mathrm{run}(a_k)\}$ \Comment{cached if repeated}
+\EndFor
+\State $E \gets \mathrm{LLM}_{\mathrm{json}}(h_0, \mathcal{H}, O)$ \Comment{one repair, else $\emptyset$}
+\State $E^\ast \gets \{e \in E : \mathrm{evidence}(e, \mathcal{H}, O) \wedge \Delta(e) \ge \tau\}$
+\State \Return $h_0 \oplus E^\ast$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Implemented so far}
+\label{ssec:method_done}
+This checkpoint covers the design, the data preparation, and the evaluation code; the agent and its tools are not implemented yet.
+\textbf{Interfaces:} the span and edit format shared by the ASR tools and the harness, the six tool signatures, the harness rules, and the run and logging conventions are fixed and documented in our repository, so both members implement against the same contract.
+\textbf{Evaluation code:} a reference implementation (Python standard library only) aligns hypotheses to references, classifies every changed region as helpful, harmful, or neutral, and computes strict entity accuracy with the exact McNemar test, B-WER and U-WER~\cite{le2021}, and a paired bootstrap over clusters.
+\textbf{Compute sizing:} the system runs on one AWS \texttt{g5.2xlarge} instance (NVIDIA A10G, 24\,GB).
+Qwen2.5-7B takes 14.2\,GiB in bf16; giving vLLM 75\% of GPU memory leaves a KV cache of about 35k tokens and about 5\,GiB for a tool server.
+OWSM-CTC (fp16, 1.9\,GiB) and Whisper large-v3-turbo (1.5\,GiB) fit there; full Whisper large-v3 does not.
+The estimated total cost, including the Gemini API, is \$200--350.
+
+\subsection{Next steps}
+\label{ssec:method_next}
+By Nov.~20, we will run the front end, implement the six tools behind a local tool server, and implement the ReAct loop, the harness, and the B1 prompts; the other three flows follow.
+All thresholds ($\theta$, $\tau$) and prompts are set on development data only.
+
+
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Data}
+\label{ssec:data}
+\textbf{Earnings-21 with ConEC (main).}
+Earnings-21~\cite{earnings21} contains 44 English earnings calls (39.3\,h).
+ConEC~\cite{conec} adds corrected references and entity tags, and real context for each call: a word list (median 691 unique words, distractors included), the slides and press releases, and the participant names.
+These feed \texttt{lookup\_terms} and \texttt{search\_docs}.
+Core entities are PERSON, ORG, GPE, LOC, and PRODUCT.
+Financial acronyms such as EBITDA and the quarter words Q1--Q4 are scored separately.
+We cut segments of at most 29.5\,s at sentence boundaries found from ConEC's word timestamps, and split the data by call (Table~\ref{tab:data}).
+The development set is four calls and the test set is the other 40.
+We also report Eval-10, the official 11-call evaluation subset, on its own.
+
+\textbf{LibriSpeech (secondary).}
+To cover the audiobook domain of HyPoradise~\cite{hyporadise}, we use LibriSpeech~\cite{librispeech} test-clean and test-other: 2,620 and 2,939 utterances, with 5,761 and 5,350 rare-word tokens.
+Each utterance comes with the rare-word biasing list of Le et al.~\cite{le2021} at $N=100$.
+These lists always contain the reference rare words, so we also run without a list.
+For development, we draw 500 random utterances from each of dev-clean and dev-other and build their lists the same way.
+
+\begin{table}[t]
+\centering
+\caption{Earnings-21 splits under the planning-time segmentation, which merges sentences up to 30\,s and does not split long ones. Entities are core entities before / after filtering.}
+\label{tab:data}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Split & Calls & Hours & Segments & Entities \\
+\midrule
+Dev & 4 & 4.05 & 688 & 1,129 / 1,089 \\
+Eval-10 (test) & 11 & 10.32 & 1,820 & 2,577 / 2,466 \\
+Rest of test & 29 & 24.89 & 4,314 & 6,087 / 5,734 \\
+\midrule
+Total & 44 & 39.26 & 6,822 & 9,793 / 9,289 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Baselines and experimental design}
+\label{ssec:design}
+There are two kinds of baselines.
+\textbf{B0} is the OWSM-CTC greedy output, with no correction.
+\textbf{B1} is LLM reasoning without tools: a single prompt holds $h_0$ with confidence marks, the 5-best list, and the call's word list, and the output uses the same JSON edit format, with no audio, no evidence rule, and no CTC check.
+\textbf{B1-Q} uses Qwen2.5-7B; \textbf{B1-F} uses a stronger Gemini~\cite{gemini} model through the API (Gemini 3.8 Flash by default, Gemini 4 Carbon on Eval-10).
+The default agent uses the ReAct flow, all six tools, the full harness, and a budget of eight calls.
+All design choices are made on development data.
+Configurations are frozen with a git tag before any test run, and each test configuration runs once.
+E1 runs on all test sets; E2--E4 are reported on Eval-10.
+
+
+\subsection{Metrics}
+\label{ssec:metrics}
+References, hypotheses, and evidence are compared after Whisper's English text normalizer, and entity spans are mapped through it.
+On Earnings-21, the main metric is strict entity accuracy, reported by type: an entity is correct only if all its words are transcribed correctly and nothing is inserted inside it; we also report entity WER and overall WER.
+On LibriSpeech, we report WER on the rare words (B-WER) and on all other words (U-WER).
+Harm is measured by the harmful edit rate (among segments whose WER changes, the fraction that gets worse), the fraction of all segments made worse, and the fraction of correct entities that edits break.
+Tool calls, LLM tokens, latency per segment, GPU-hours, and API cost are reported but not optimized.
+Significance comes from a paired bootstrap over calls (Earnings) or speakers (LibriSpeech) with 10,000 resamples, plus the exact McNemar test on entities.
+If 10\% of entities change outcome between two systems, the smallest net gain this test can detect is about 2.1 points on dev, 1.3 on Eval-10, and 0.7 on the full test set.
+
+\subsection{Implemented so far}
+\label{ssec:exp_done}
+\textbf{AMI audit:} we parsed the AMI~\cite{ami} manual named-entity annotations, mapped them to transcriber segments, and checked the meeting lists against ESPnet's AMI training split; the findings, summarized in the last section, led us to change datasets.
+\textbf{Earnings-21 preparation:} a script splits the calls using Rev's metadata, builds sentence segments from ConEC's word timestamps, and extracts and filters the core entities from ConEC's tags; it produced the counts in Table~\ref{tab:data}.
+\textbf{LibriSpeech:} we recomputed the rare-word counts from Le et al.'s lists; they agree with the 5.8k and 5.3k reported in~\cite{le2021}.
+\textbf{Evaluation:} the metric and test code described in the methodology and the power estimates above are in place.
+No ASR, LLM, or agent outputs exist yet, so there are no accuracy results to report.
+
+\subsection{Next steps}
+\label{ssec:exp_next}
+The schedule is: Nov.~12--15, AWS environment, data, and B0 on dev; Nov.~16--20, tools, agent v0, and B1 on dev; Nov.~21--24, E2--E4 on dev, then freeze; Nov.~25--27, test runs; Nov.~28--29, statistics and error analysis; Nov.~30, report.
+If we fall behind, we drop, in this order, the leave-one-tool-out runs, flows (c) and (d), and the 16-call budget.
+We never drop E1 on Earnings-21, flows (a) vs.\ (b), the tool groups, the ablations of the evidence rule and the CTC check, or the error analysis.
+
+
+
+\section{Discussion with TA}
+\label{sec:discussion}
+
+\textbf{Proposal stage.}
+We discussed the project with Masao Someki on Piazza.
+He considered the scope reasonable for a two-person term project and recommended focusing on named entities or domain-specific terminology, using OWSM-CTC as the first-pass ASR and AMI-IHM prepared with Lhotse (or a medical or financial dataset), and comparing against a larger OWLS model~\cite{owls}.
+
+\textbf{Data audit.}
+Our audit found two problems with AMI.
+In the \texttt{scenario-only} partition, four meetings are in ESPnet's AMI training list, which OWSM was trained on: ES2003 and TS3006 in dev, and ES2014 and TS3007 in test.
+The \texttt{full-corpus-ASR} evaluation set has only 71 named-entity mentions (43 person, 13 organization, 15 location).
+We therefore chose the financial option, Earnings-21 with ConEC, which has about 9.3k core entities and real context documents, and added LibriSpeech as the HyPoradise domain.
+
+\textbf{TA meeting.}
+We met with our assigned TA Jinchuan Tian on November 12, 2026, at 11:00\,a.m.
+The methodology and experiments above follow the main conclusions:
+\begin{enumerate}
+\item Do no training or fine-tuning. Improve only the prompting and the agent infrastructure, running on a single cloud GPU.
+\item Measure and report cost, but do not optimize it, since an agentic system is inherently slower.
+\item Two kinds of baselines suffice: the original CTC model alone, with no larger ASR model such as OWLS, and LLM reasoning without tools, including a stronger LLM such as Gemini.
+\item Besides ASR tools, give the agent knowledge-base tools such as retrieval-augmented generation.
+\item Focus the experiments on how the agentic flow, the tools, and the harness improve performance.
+\end{enumerate}
+
+
+
+\begin{thebibliography}{99}
+\small
+
+\bibitem{earnings21}
+M.~Del~Rio et al., ``Earnings-21: A practical benchmark for ASR in the wild,'' in \emph{Proc. Interspeech}, 2021.
+
+\bibitem{conec}
+R.~Huang et al., ``ConEC: Earnings call dataset with real-world contexts for benchmarking contextual speech recognition,'' in \emph{Proc. LREC-COLING}, 2024.
+
+\bibitem{hyporadise}
+C.~Chen et al., ``HyPoradise: An open baseline for generative speech recognition with large language models,'' in \emph{Proc. NeurIPS Datasets and Benchmarks Track}, 2023.
+
+\bibitem{voicememory}
+C.-H.~H. Yang et al., ``Voice memory for agentic speech recognition,'' arXiv:2607.26410, 2026.
+
+\bibitem{agenticger}
+Y.~Zhu et al., ``Agentic-GER: Terminology recovery in long-form speech using global context,'' arXiv:2609.29428, 2026.
+
+\bibitem{recover}
+A.~Kumar and A.~Sachdeva, ``RECOVER: Robust entity correction via agentic orchestration of hypothesis variants for evidence-based recovery,'' arXiv:2603.16411, 2026.
+
+\bibitem{owsmctc}
+Y.~Peng et al., ``OWSM-CTC: An open encoder-only speech foundation model for speech recognition, translation, and language identification,'' in \emph{Proc. ACL}, 2024.
+
+\bibitem{owsmv4}
+Y.~Peng et al., ``OWSM v4: Improving open Whisper-style speech models via data scaling and cleaning,'' in \emph{Proc. Interspeech}, 2025.
+
+\bibitem{qwen25}
+Qwen Team, ``Qwen2.5 technical report,'' arXiv:2412.15115, 2024.
+
+\bibitem{vllm}
+W.~Kwon et al., ``Efficient memory management for large language model serving with PagedAttention,'' in \emph{Proc. SOSP}, 2023.
+
+\bibitem{react}
+S.~Yao et al., ``ReAct: Synergizing reasoning and acting in language models,'' in \emph{Proc. ICLR}, 2023.
+
+\bibitem{whisper}
+A.~Radford et al., ``Robust speech recognition via large-scale weak supervision,'' in \emph{Proc. ICML}, 2023.
+
+\bibitem{rag}
+P.~Lewis et al., ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Proc. NeurIPS}, 2020.
+
+\bibitem{le2021}
+D.~Le et al., ``Contextualized streaming end-to-end speech recognition with trie-based deep biasing and shallow fusion,'' in \emph{Proc. Interspeech}, 2021.
+
+\bibitem{librispeech}
+V.~Panayotov, G.~Chen, D.~Povey, and S.~Khudanpur, ``LibriSpeech: An ASR corpus based on public domain audio books,'' in \emph{Proc. ICASSP}, 2015.
+
+\bibitem{gemini}
+Gemini Team, ``Gemini: A family of highly capable multimodal models,'' arXiv:2312.11805, 2023.
+
+\bibitem{ami}
+J.~Carletta et al., ``The AMI meeting corpus: A pre-announcement,'' in \emph{Proc. MLMI}, 2005.
+
+\bibitem{owls}
+W.~Chen et al., ``OWLS: Scaling laws for multilingual speech recognition and translation models,'' arXiv:2502.10373, 2025.
+
+\end{thebibliography}
+
+
+
+% Checkpoint instructions from the course template (kept as a comment, not rendered):
+% For the middle checkpoint, fill out: title; team member names with emails and assigned TA name;
+% abstract (2-3 sentences); index terms; methodology (problem formulation, what is implemented so far,
+% what is the next plan); experiments (dataset, what is implemented so far, next plan); discussion with
+% TAs/instructor (main conclusion). The middle checkpoint report should be 2-3 pages long, references excluded.
+
+\end{document}
