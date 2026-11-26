@@ -36,7 +36,9 @@ Development runs behind the report's development numbers:
 |---|---|---|
 | theta swept with Baseline-Qwen | `20261124-2317_b1q_dev_b1q-theta{0.3,0.5,0.7,0.9}` | `steps/20261124-2347_B_b1-tuning-dev` |
 | Baseline-Gemini thinking budget 0 vs 4,096 | `20261124-2331_b1f_dev_b1f`, `20261124-2332_b1f_dev_b1f-thinkingbudget4096` | `steps/20261124-2347_B_b1-tuning-dev` |
-| ReAct prompt v1 71.8%, v3 73.2%; Agent-Pipeline 75.7% (all at tau -15) | `20261124-2236_agent_dev_agent_v1`, `20261124-2356_agent_dev_agent_v3`, `20261124-2357_agent_dev_agent_fixed` | `steps/20261125-0039_B_agent-prompt-dev` |
+| ReAct prompt v1 71.8%, v3 73.2%; Agent-Pipeline with the full harness 75.7% (all at tau -15) | `20261124-2236_agent_dev_agent_v1`, `20261124-2356_agent_dev_agent_v3`, `20261124-2357_agent_dev_agent_fixed` | `steps/20261125-0039_B_agent-prompt-dev` |
+| Agent-KB 74.3% (tau -15) | `20261125-0038_agent_dev_agent_e3_kb` | `steps/20261125-0114_A_e3-tools-v3-dev` |
+| Agent w/o JSON contract 77.7% (tau -15) | `20261125-0038_agent_dev_agent_e4_nocontract` | `steps/20261125-0114_B_e4-harness-dev` |
 
 ## Experiments
 

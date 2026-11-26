@@ -176,7 +176,7 @@ NAME = {'b0': 'Baseline-ASR', 'b1q': 'Baseline-Qwen', 'b1f': 'Baseline-Gemini', 
         'e2a_ctc': 'Agent-Pipeline, CTC check only', 'e2a_full': 'Agent-Pipeline, full harness',
         'e3_none': 'Agent-NoTools', 'e3_asr': 'Agent-ASR', 'e3_kb': 'Agent-KB', 'e4_noev': 'w/o evidence rule',
         'e4_noctc': 'w/o CTC check', 'e4_none': 'w/o both checks', 'e4_nocontract': 'w/o JSON contract'}
-POINT_LABEL = {**NAME, 'e2a_ctc': 'Agent-Pipeline\n(CTC check only)', 'e2a_full': 'Agent-Pipeline\n(full harness)'}
+POINT_LABEL = {**NAME, 'e2a_ctc': 'Agent-Pipeline,\nCTC check only', 'e2a_full': 'Agent-Pipeline,\nfull harness'}
 E1_ORDER = [('b0', 'Baseline-ASR (OWSM-CTC)'), ('b1q', 'Baseline-Qwen (no tools)'), ('agent', 'Agent (Qwen + tools)'),
             ('b1f', 'Baseline-Gemini (no tools)')]
 GROUP = {'b0': 0, 'b1q': 0, 'b1f': 0, 'agent': 1, 'e2a_ctc': 1, 'e2a_full': 1, 'e3_none': 1, 'e3_asr': 1,

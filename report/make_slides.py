@@ -189,7 +189,7 @@ def table(slide, x, y, w, h, rows, col_w, size=15, header_fill=BLUE):
 
 def slide_title(prs):
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    set_title(s, 'Audio and Knowledge Grounded LLM Agents\nfor Named-Entity Error Correction in ASR', size=36)
+    set_title(s, 'Audio- and Knowledge-Grounded LLM Agents\nfor Named-Entity Error Correction in ASR', size=36)
     s.shapes.title.top, s.shapes.title.height = Inches(1.7), Inches(1.6)
     text_box(s, 0.6, 3.45, 12.1, 0.8, [P(fmt('Can a frozen 7B LLM with ASR and knowledge tools fix the names ASR '
                                              'gets wrong?', size=22, color=INK2))])
@@ -269,7 +269,7 @@ def slide_system(prs):
     box(s, 2.6, y, 2.4, h, 'OWSM-CTC v4', ['greedy h0, 5-best,', 'word confidences'], size=14)
     box(s, 5.4, y, 2.6, h, 'Qwen2.5-7B agent', ['ReAct, ≤ 8 tool calls,', 'temperature 0'], fill=BLUE,
         title_color='FFFFFF', body_color='FFFFFF', size=14)
-    box(s, 8.4, y, 2.65, h, 'Harness', ['JSON: ≤ 3 edits, ≤ 4 words', 'evidence rule', 'CTC check Δ ≥ −15'],
+    box(s, 8.4, y, 2.65, h, 'Harness', ['JSON contract:', '≤ 3 edits, ≤ 4 words', 'evidence rule', 'CTC check Δ ≥ −15'],
         fill=LIGHT_BLUE, size=14)
     box(s, 11.45, y, 1.3, h, 'Output', ['corrected', 'transcript'], size=14)
     mid = y + h / 2
@@ -300,7 +300,8 @@ def slide_system(prs):
         'ASR tools re-listen with Whisper large-v3 and re-score a proposed edit with the CTC model.',
         'Knowledge tools search the call\'s context from ConEC: the word list (with distractors) and retrieval '
         'over the slides, press releases and participant names.',
-        'The harness: a JSON answer with at most 3 edits; an edit is kept only if its new words come from evidence '
+        'The harness: the JSON contract, an answer of at most 3 edits of at most 4 words; an edit is kept only if its new '
+        'words come from evidence '
         'and the CTC score does not drop by more than 15.',
         'Following our TA, nothing is trained; we only build prompts and infrastructure.',
     ])
@@ -322,7 +323,8 @@ def slide_setup(prs):
     ])
     text_box(s, 0.6, 4.7, 6.2, 1.7, [
         P(fmt('Protocol: ', size=16, bold=True),
-          fmt('every choice tuned on the 4 dev calls; configurations frozen with a git tag; '
+          fmt('prompt, θ and τ tuned on the 4 dev calls (flow, tools and JSON contract as planned); configurations frozen '
+              'with a git tag; '
               'each test configuration run once.', size=16)),
         P(fmt('Metric: ', size=16, bold=True),
           fmt('strict core-entity accuracy, plus WER and harm; paired bootstrap over calls and McNemar.', size=16)),
@@ -368,7 +370,7 @@ def slide_e1(prs):
             'p < 10⁻¹⁶); WER not worse', color=BLUE, size=14)
     callout(s, 4.7, y, 3.9, 1.1, '+3.0 / +2.5 points', 'over Baseline-Qwen, which barely beats Baseline-ASR and '
             'raises WER', color=BLUE, size=14)
-    callout(s, 8.8, y, 3.95, 1.1, 'Baseline-Gemini: +16 points', 'same prompt, no tools: +20.3 / +19.8 over '
+    callout(s, 8.8, y, 3.95, 1.1, 'Baseline-Gemini: +16 over Agent', 'same prompt, no tools: +20.3 / +19.8 over '
             'Baseline-ASR; Baseline-Qwen only +1.2 / +0.8', color=ORANGE, size=14)
     footer(s, 5)
     notes(s, 55, [
@@ -386,7 +388,7 @@ def slide_e1(prs):
 
 def slide_ablations(prs):
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    set_title(s, 'Ablations: tools and the JSON contract matter most')
+    set_title(s, 'Ablations: tools help most; the JSON contract costs 4.4 points')
     picture(s, 'ablations_delta_slide.png', 1.1, 1.2, w=11.12)
     text_box(s, 0.6, 5.45, 12.1, 0.4, [P(fmt('Each system minus Agent on Eval-10; whiskers: paired 95% bootstrap '
                                               'interval over the 11 calls; gray: the interval includes 0; lower WER '
@@ -403,8 +405,8 @@ def slide_ablations(prs):
         'Each dot is a system minus Agent, with its paired 95% interval over the 11 calls; gray means the interval '
         'includes zero; the dashed line is Baseline-ASR.',
         'Flow: Agent-Pipeline runs the tools for the model in a fixed order and beats Agent, which chooses its tools '
-        'with ReAct, by 2.5 points under the same harness (2.8 with the CTC check only). The 7B model picks tools '
-        'poorly and often gives an edit span one word too wide.',
+        'with ReAct, by 2.5 points under the same harness (2.8 with the CTC check only). On development data, the '
+        'ReAct agent more often proposed the right words for a span one word too wide.',
         'Tools: Agent-NoTools drops 5.4 points, below Baseline-ASR; Agent-KB, with the knowledge tools only, is as '
         'good as Agent; the ASR tools add no accuracy on top of the knowledge tools.',
         'Harness: Agent without one check keeps its accuracy but raises WER; without both checks WER rises by 1.4 '
@@ -477,12 +479,12 @@ def slide_conclusion(prs):
         P(fmt('RQ1: ', size=19, bold=True), fmt('tools and harness help a frozen 7B model (+4.2 / +3.3 points), '
                                                 'but Baseline-Gemini is 16 points better', size=19),
           bullet=True, after=12),
-        P(fmt('RQ2: ', size=19, bold=True), fmt('tools matter most (5.4 points), mainly the knowledge tools; the '
+        P(fmt('RQ2: ', size=19, bold=True), fmt('tools help most (5.4 points), mainly the knowledge tools; the '
                                                 'harness cuts both ways: checks cut harm, the JSON contract costs 4.4 '
                                                 'points; Agent-Pipeline beats ReAct by 2.5–2.8', size=19),
           bullet=True,
           after=12),
-        P(fmt('RQ3: ', size=19, bold=True), fmt('15% of segments made worse, mostly outside entities; ', size=19),
+        P(fmt('RQ3: ', size=19, bold=True), fmt('15–16% of segments made worse, mostly outside entities; ', size=19),
           fmt('[error-analysis categories]', size=19, color=RED), bullet=True),
     ])
     text_box(s, 7.0, 1.4, 5.75, 5.5, [
@@ -491,16 +493,16 @@ def slide_conclusion(prs):
         P(fmt('Free-text output aligned to the transcript, with checks adapted to its larger edits', size=19),
           bullet=True, after=12),
         P(fmt('Planned but not done: re-decoding with hint words, plan-act-verify and proposer-critic flows, '
-              'LibriSpeech, a 16-call budget, leaving out one tool at a time', size=19), bullet=True, after=12),
+              'LibriSpeech, a budget of 16 tool calls, leaving out one tool at a time', size=19), bullet=True, after=12),
         P(fmt('Faster agent: parallel tool calls and batching', size=19), bullet=True),
     ])
     footer(s, 9)
     notes(s, 45, [
         'RQ1: Agent is a real but modest improvement for a 7B model; Baseline-Gemini, a stronger model without '
         'tools, wins.',
-        'RQ2: having tools matters most for accuracy, and mostly the knowledge tools; the harness is as big a lever '
+        'RQ2: the tools help accuracy most, mostly the knowledge tools; the harness is as big a lever '
         'in both directions (checks against harm, the JSON contract against accuracy); Agent-Pipeline beats ReAct.',
-        'RQ3: Agent still hurts 15% of segments, mostly words outside the entities [error-analysis summary].',
+        'RQ3: Agent still hurts 15–16% of segments, mostly words outside the entities [error-analysis summary].',
         'Next: put a stronger model in the same harness, make free-text output the default, and run the parts of '
         'our plan we did not reach.',
         'Thank you; happy to take questions.',
@@ -515,7 +517,7 @@ def main():
                   slide_e5, slide_conclusion):
         build(prs)
     cp = prs.core_properties
-    cp.title = 'Audio and Knowledge Grounded LLM Agents for Named-Entity Error Correction in ASR'
+    cp.title = 'Audio- and Knowledge-Grounded LLM Agents for Named-Entity Error Correction in ASR'
     cp.author = cp.last_modified_by = 'Putian Wang, Jim Zhou'
     cp.comments = cp.subject = cp.keywords = ''
     cp.created = cp.modified = datetime.datetime(2026, 11, 25)
