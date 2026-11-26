@@ -94,12 +94,12 @@ On Earnings-21, the agent gains 4.2 and 3.3 points of entity accuracy on two tes
 
 \subsection{Inputs, outputs, and intermediate representations}
 \label{ssec:io}
-The input is a 16\,kHz speech segment $\mathbf{x}$ of an earnings call and the call's context: a word list $\mathcal{W}$ and text passages $\mathcal{P}$ from its slides, press releases and participant names.
-A CTC model gives the greedy hypothesis $h_0=(w_1,\dots,w_n)$, a 5-best list $\mathcal{H}$, and word confidences $c_i\in[0,1]$: the lowest token probability inside a word under forced alignment, where a token's probability is its mean frame posterior.
-The marked positions $\mathcal{M}_\theta$ are the words with $c_i<\theta$ and the positions where an alternative in $\mathcal{H}$ differs from $h_0$.
+The input is a 16\,kHz speech segment $\mathbf{x}$ of an earnings call and the call's context: a word list $\mathcal{L}$ and text passages $\mathcal{D}$ from its slides, press releases and participant names.
+A CTC model gives the greedy hypothesis $h_0=(w_1,\dots,w_n)$, a 5-best list $\mathcal{B}$, and word confidences $c_i\in[0,1]$: the lowest token probability inside a word under forced alignment, where a token's probability is its mean frame posterior.
+The marked positions $\mathcal{M}_\theta$ are the words with $c_i<\theta$ and the positions where an alternative in $\mathcal{B}$ differs from $h_0$.
 An edit $e=(s,t,r)$ replaces the words $[s,t)$ of $h_0$ with at most four words $r$ ($s=t$ inserts, an empty $r$ deletes).
 The output is $\hat{y}=h_0\oplus\mathcal{A}^\ast$, $h_0$ with at most three non-overlapping edits $\mathcal{A}^\ast$ applied ($\mathcal{A}^\ast=\emptyset$ abstains), selected from the edits $\mathcal{A}$ that an agent proposes after collecting tool observations $\mathcal{O}$.
-Two quantities decide the selection: the evidence vocabulary $V(\mathcal{O},\mathcal{H})$ holds the words of the transcripts, list entries and passages that the tools return (except a call's own hint words) and the words where an alternative in $\mathcal{H}$ differs from $h_0$ that $h_0$ does not contain; $\nu(e)$ denotes the words that $e$ brings into $h_0$.
+Two quantities decide the selection: the evidence vocabulary $V(\mathcal{O},\mathcal{B})$ holds the words of the transcripts, list entries and passages that the tools return (except a call's own hint words) and the words where an alternative in $\mathcal{B}$ differs from $h_0$ that $h_0$ does not contain; $\nu(e)$ denotes the words that $e$ brings into $h_0$.
 The CTC score of an edit is
 \begin{equation}
 \Delta(e)=\log P_{\mathrm{CTC}}(h_0\oplus e\mid\mathbf{x})-\log P_{\mathrm{CTC}}(h_0\mid\mathbf{x}).
@@ -108,7 +108,7 @@ The CTC score of an edit is
 
 \subsection{Objective}
 \label{ssec:objective}
-Let $\mathcal{N}$ be the core entities in the references of a test set (Sec.~\ref{ssec:data}), and $\mathrm{Acc}(\hat{y})$ the share of $\mathcal{N}$ that $\hat{y}$ transcribes exactly (strict entity accuracy).
+Let $\mathcal{G}$ be the core entities in the references of a test set (Sec.~\ref{ssec:data}), and $\mathrm{Acc}(\hat{y})$ the share of $\mathcal{G}$ that $\hat{y}$ transcribes exactly (strict entity accuracy).
 We seek the design $\phi$ (flow, tools, prompt, $\theta$, and the threshold $\tau$ of Eq.~\eqref{eq:keep}) that raises accuracy without raising the WER:
 \begin{equation}
 \max_{\phi}\ \mathrm{Acc}(\hat{y}_\phi)\quad\text{s.t.}\quad\mathrm{WER}(\hat{y}_\phi)\le\mathrm{WER}(h_0).
@@ -118,25 +118,25 @@ No model is trained, so $\phi$ is chosen on development data.
 
 \subsection{Previous approaches}
 \label{ssec:previous}
-Contextual biasing changes the decoder: shallow fusion adds the score of a biasing model built from $\mathcal{W}$ with a weight $\lambda$~\cite{le2021},
+Contextual biasing changes the decoder: shallow fusion adds the score of a biasing model built from $\mathcal{L}$ with a weight $\lambda$~\cite{le2021},
 \begin{equation}
-\hat{y}=\arg\max_{y'}\ \log P_{\mathrm{ASR}}(y'\mid\mathbf{x})+\lambda\log P_{\mathcal{W}}(y'),
+\hat{y}=\arg\max_{y'}\ \log P_{\mathrm{ASR}}(y'\mid\mathbf{x})+\lambda\log P_{\mathcal{L}}(y'),
 \label{eq:biasing}
 \end{equation}
-and deep biasing trains the recognizer to condition on the list, $P_{\mathrm{ASR}}(y'\mid\mathbf{x},\mathcal{W})$~\cite{deepcontext}.
+and deep biasing trains the recognizer to condition on the list, $P_{\mathrm{ASR}}(y'\mid\mathbf{x},\mathcal{L})$~\cite{deepcontext}.
 GER maps the N-best list to a transcript with a language model~\cite{hyporadise,tap,nbestt5}, optionally with acoustic features~\cite{whisperingllama},
 \begin{equation}
-\hat{y}=\arg\max_{y'}\ P_{\mathrm{LM}}(y'\mid\mathcal{H}),
+\hat{y}=\arg\max_{y'}\ P_{\mathrm{LM}}(y'\mid\mathcal{B}),
 \label{eq:ger}
 \end{equation}
-so a word outside $\mathcal{H}$ can only come from the LM's parameters.
-An LLM prompted with the context, as in our tool-free baselines (Sec.~\ref{ssec:baselines}), applies all the edits $\mathcal{A}=\mathrm{LLM}(h_0,\mathcal{H},\mathcal{M}_\theta,\mathcal{W})$ it proposes; agentic correction~\cite{agenticger,recover} first gathers $\mathcal{O}$ with tools and proposes $\mathcal{A}=\mathrm{LLM}(h_0,\mathcal{H},\mathcal{M}_\theta,\mathcal{O})$.
+so a word outside $\mathcal{B}$ can only come from the LM's parameters.
+An LLM prompted with the context, as in our tool-free baselines (Sec.~\ref{ssec:baselines}), applies all the edits $\mathcal{A}=\mathrm{LLM}(h_0,\mathcal{B},\mathcal{M}_\theta,\mathcal{L})$ it proposes; agentic correction~\cite{agenticger,recover} first gathers $\mathcal{O}$ with tools and proposes $\mathcal{A}=\mathrm{LLM}(h_0,\mathcal{B},\mathcal{M}_\theta,\mathcal{O})$.
 Our agent keeps only the edits that pass two deterministic checks:
 \begin{equation}
-\mathcal{A}^\ast=\{e\in\mathcal{A}:\ \nu(e)\subseteq V(\mathcal{O},\mathcal{H})\ \wedge\ \Delta(e)\ge\tau\}.
+\mathcal{A}^\ast=\{e\in\mathcal{A}:\ \nu(e)\subseteq V(\mathcal{O},\mathcal{B})\ \wedge\ \Delta(e)\ge\tau\}.
 \label{eq:keep}
 \end{equation}
-Unlike Eq.~\eqref{eq:biasing}, it needs no access to the decoder; unlike Eq.~\eqref{eq:ger}, it can bring in words from outside $\mathcal{H}$, but only words found in evidence.
+Unlike Eq.~\eqref{eq:biasing}, it needs no access to the decoder; unlike Eq.~\eqref{eq:ger}, it can bring in words from outside $\mathcal{B}$, but only words found in evidence.
 
 
 
@@ -145,10 +145,10 @@ Unlike Eq.~\eqref{eq:biasing}, it needs no access to the decoder; unlike Eq.~\eq
 
 \subsection{Front end and agent}
 \label{ssec:agent}
-The front end runs OWSM-CTC v4 (1B)~\cite{owsmctc,owsmv4} from ESPnet~\cite{espnet} once per segment, zero-padded to its 30\,s window: greedy CTC~\cite{ctc} decoding gives $h_0$, a CTC prefix beam search rescored with exact CTC likelihoods gives $\mathcal{H}$, and forced alignment gives word times and the confidences $c_i$ (Sec.~\ref{ssec:io}).
+The front end runs OWSM-CTC v4 (1B)~\cite{owsmctc,owsmv4} from ESPnet~\cite{espnet} once per segment, zero-padded to its 30\,s window: greedy CTC~\cite{ctc} decoding gives $h_0$, a CTC prefix beam search rescored with exact CTC likelihoods gives $\mathcal{B}$, and forced alignment gives word times and the confidences $c_i$ (Sec.~\ref{ssec:io}).
 The agent, Qwen2.5-7B-Instruct~\cite{qwen25} served with vLLM~\cite{vllm}, calls tools natively in a ReAct loop~\cite{react}.
-Its prompt shows $h_0$ with word indices, marks $\mathcal{M}_\theta$, lists the differing alternatives of $\mathcal{H}$, and asks it to call \texttt{listen\_full} first and then to look up the candidate spans, most doubtful first.
-It may call the five tools of Table~\ref{tab:tools} at most $k_{\max}=8$ times (repeats come from a cache): three ASR tools built on Whisper large-v3~\cite{whisper} and the CTC model, and two knowledge tools, its only access to $\mathcal{W}$ and $\mathcal{P}$.
+Its prompt shows $h_0$ with word indices, marks $\mathcal{M}_\theta$, lists the differing alternatives of $\mathcal{B}$, and asks it to call \texttt{listen\_full} first and then to look up the candidate spans, most doubtful first.
+It may call the five tools of Table~\ref{tab:tools} at most $k_{\max}=8$ times (repeats come from a cache): three ASR tools built on Whisper large-v3~\cite{whisper} and the CTC model, and two knowledge tools, its only access to $\mathcal{L}$ and $\mathcal{D}$.
 
 \begin{table}[t]
 \centering
@@ -164,8 +164,8 @@ Tool & Returns \\
 \texttt{listen\_span} & Whisper transcript of one span with 0.75\,s of context on each side; hallucination-like output is rejected \\
 \texttt{verify} & $\Delta(e)$ of Eq.~\eqref{eq:delta} and per-word alignment scores \\
 \midrule
-\texttt{lookup\_terms} & Up to 8 closest entries of $\mathcal{W}$: exact, fuzzy, phonetic \\
-\texttt{search\_docs} & Top 3 80-word passages of $\mathcal{P}$ (bge-small~\cite{cpack}) \\
+\texttt{lookup\_terms} & Up to 8 closest entries of $\mathcal{L}$: exact, fuzzy, phonetic \\
+\texttt{search\_docs} & Top 3 80-word passages of $\mathcal{D}$ (bge-small~\cite{cpack}) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -175,15 +175,15 @@ Tool & Returns \\
 \label{alg:agent}
 \small
 \begin{algorithmic}[1]
-\Require $h_0$, $\mathcal{H}$, $\mathcal{M}_\theta$, tools, budget $k_{\max}=8$
+\Require $h_0$, $\mathcal{B}$, $\mathcal{M}_\theta$, tools, budget $k_{\max}=8$
 \State $\mathcal{O} \gets \emptyset$ \Comment{tool observations}
 \For{$k = 1,\dots,k_{\max}$}
-  \State $q_k \gets \mathrm{LLM}(h_0, \mathcal{H}, \mathcal{M}_\theta, \mathcal{O})$ \Comment{tool call or stop}
+  \State $q_k \gets \mathrm{LLM}(h_0, \mathcal{B}, \mathcal{M}_\theta, \mathcal{O})$ \Comment{tool call or stop}
   \State \textbf{if} $q_k$ is \textsc{stop} \textbf{then break}
   \State $\mathcal{O} \gets \mathcal{O} \cup \{\mathrm{run}(q_k)\}$ \Comment{cached if repeated}
 \EndFor
-\State $\mathcal{A} \gets \mathrm{LLM}_{\mathrm{json}}(h_0, \mathcal{H}, \mathcal{M}_\theta, \mathcal{O})$ \Comment{one repair, else $\emptyset$}
-\State $\mathcal{A}^\ast \gets \{e \in \mathcal{A} : \nu(e)\subseteq V(\mathcal{O},\mathcal{H}) \wedge \Delta(e) \ge \tau\}$
+\State $\mathcal{A} \gets \mathrm{LLM}_{\mathrm{json}}(h_0, \mathcal{B}, \mathcal{M}_\theta, \mathcal{O})$ \Comment{one repair, else $\emptyset$}
+\State $\mathcal{A}^\ast \gets \{e \in \mathcal{A} : \nu(e)\subseteq V(\mathcal{O},\mathcal{B}) \wedge \Delta(e) \ge \tau\}$
 \State \Return $h_0 \oplus \mathcal{A}^\ast$
 \end{algorithmic}
 \end{algorithm}
@@ -193,7 +193,7 @@ Tool & Returns \\
 The harness is the deterministic code around the LLM (Algorithm~\ref{alg:agent}).
 When the agent stops calling tools, a final call with schema-constrained JSON output returns its edits $\mathcal{A}$, each as the indices of the first and last word of its span and a replacement (converted to $[s,t)$); we call this format, at most three edits of at most four words, the \emph{JSON contract}.
 Invalid output gets one repair attempt, after which the agent abstains.
-The kept edits $\mathcal{A}^\ast$ pass Eq.~\eqref{eq:keep}: the \emph{evidence rule} $\nu(e)\subseteq V(\mathcal{O},\mathcal{H})$, which also requires an edit that shortens $h_0$ or brings in no new word to be matched at its position by an alternative in $\mathcal{H}$ or a Whisper transcript aligned to $h_0$ (words compared in lower case, without punctuation), and the \emph{CTC check} $\Delta(e)\ge\tau$, with $\Delta$ of Eq.~\eqref{eq:delta} computed by \texttt{verify} on the whole segment.
+The kept edits $\mathcal{A}^\ast$ pass Eq.~\eqref{eq:keep}: the \emph{evidence rule} $\nu(e)\subseteq V(\mathcal{O},\mathcal{B})$, which also requires an edit that shortens $h_0$ or brings in no new word to be matched at its position by an alternative in $\mathcal{B}$ or a Whisper transcript aligned to $h_0$ (words compared in lower case, without punctuation), and the \emph{CTC check} $\Delta(e)\ge\tau$, with $\Delta$ of Eq.~\eqref{eq:delta} computed by \texttt{verify} on the whole segment.
 Both checks are logged for every proposed edit, so either can be removed afterwards without a new run.
 
 \textbf{Fixed pipeline.}
@@ -230,7 +230,7 @@ Test-B is scored on 5,457 of its 5,459 entities, since the normalizer merges two
 \label{ssec:baselines}
 Baseline-ASR is the OWSM-CTC greedy output $h_0$.
 Its WER (9.40\% on Eval-10, 8.85\% on Test-B) lies between the 7.98\% of Whisper large and the 10.41\% of an in-domain transducer that the ConEC paper reports on Earnings-21 with the same normalizer~\cite{conec}, although on other call sets and segments.
-Baseline-Qwen and Baseline-Gemini correct without tools: one prompt holds $h_0$ with the agent's marks and alternatives plus the whole word list $\mathcal{W}$, and the answer uses the same JSON edits, with no audio and no checks.
+Baseline-Qwen and Baseline-Gemini correct without tools: one prompt holds $h_0$ with the agent's marks and alternatives plus the whole word list $\mathcal{L}$, and the answer uses the same JSON edits, with no audio and no checks.
 Baseline-Qwen uses Qwen2.5-7B; Baseline-Gemini sends the prompt to Gemini 3.8 Flash (\texttt{gemini-3.8-flash})~\cite{gemini} through its API, with a thinking budget of 0, which scored best on development data.
 
 \begin{table}[t]
@@ -244,7 +244,7 @@ Baseline-Qwen uses Qwen2.5-7B; Baseline-Gemini sends the prompt to Gemini 3.8 Fl
 
 \begin{table*}[t]
 \centering
-\caption{Ablations on Eval-10. $\Delta$: system minus Agent (points; 95\% paired bootstrap CI over the 11 calls). McNemar: $b$ entities Agent gets right and the system wrong, $c$ the reverse, exact two-sided $p$. The w/o-check rows and Agent-Pipeline, full harness, are rescored from logged checks.}
+\caption{Ablations on Eval-10. Diff.: system minus Agent (points; 95\% paired bootstrap CI over the 11 calls). McNemar: entities right only in Agent / only in the system, and the exact two-sided $p$. The w/o-check rows and Agent-Pipeline, full harness, are rescored from logged checks.}
 \label{tab:ablations}
 \scriptsize
 \setlength{\tabcolsep}{3.1pt}
@@ -257,7 +257,7 @@ Baseline-Qwen uses Qwen2.5-7B; Baseline-Gemini sends the prompt to Gemini 3.8 Fl
 Agent, our default, uses the ReAct flow, all five tools, the full harness and $k_{\max}=8$.
 The main comparison runs the three baselines and Agent on Eval-10 and Test-B; the ablations run on Eval-10.
 The flow ablation compares Agent-Pipeline with Agent.
-The tool ablation gives the agent no tools (Agent-NoTools; only $\mathcal{H}$ can serve as evidence), only the ASR tools (Agent-ASR) or only the knowledge tools (Agent-KB), always with the full harness.
+The tool ablation gives the agent no tools (Agent-NoTools; only $\mathcal{B}$ can serve as evidence), only the ASR tools (Agent-ASR) or only the knowledge tools (Agent-KB), always with the full harness.
 The harness ablation removes the evidence rule, the CTC check, both, or the JSON contract (Agent w/o \ldots); without the contract, the agent writes the corrected sentence, which Levenshtein alignment to $h_0$ turns into edits of any number and length, still checked.
 The prefix beam search keeps 5 distinct texts from a beam of 10; Whisper decodes greedily in fp16; both LLMs run at temperature 0; $\theta=0.5$, $\tau=-15$, and the agent's prompt is version v3.
 

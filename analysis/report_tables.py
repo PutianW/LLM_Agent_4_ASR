@@ -148,8 +148,8 @@ def ablation_table():
                      f'{s["worse"]} & {her(s)} & {ebr(s)} \\\\')
     body = '\n'.join(lines)
     return (HEADER + '\\begin{tabular}{@{}llccccccccc@{}}\n\\toprule\n'
-            ' & & & $\\Delta$ accuracy & McNemar & & $\\Delta$ WER & & & \\\\\n'
-            'Ablation & System & Accuracy & [95\\% CI] & $b$ / $c$, $p$ & WER & [95\\% CI] & Worse & HER & EBR \\\\\n'
+            ' & & & Accuracy diff. & McNemar: right only in & & WER diff. & & & \\\\\n'
+            'Ablation & System & Accuracy & [95\\% CI] & Agent / system, $p$ & WER & [95\\% CI] & Worse & HER & EBR \\\\\n'
             f'\\midrule\n{body}\n\\bottomrule\n\\end{{tabular}}\n')
 
 
