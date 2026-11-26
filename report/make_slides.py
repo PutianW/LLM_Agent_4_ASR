@@ -194,7 +194,7 @@ def slide_title(prs):
     text_box(s, 0.6, 3.45, 12.1, 0.8, [P(fmt('Can a frozen 7B LLM with ASR and knowledge tools fix the names ASR '
                                              'gets wrong?', size=22, color=INK2))])
     text_box(s, 0.6, 4.55, 12.1, 1.4, [
-        P(fmt('Putian Wang*, Jim Zhou*', size=22, bold=True), fmt('     TA: Jinchuan Tian', size=20, color=INK2)),
+        P(fmt('Putian Wang*, Jim Zhou*', size=22, bold=True)),
         P(fmt('*Equal contributions', size=14, color=INK2), after=12),
         P(fmt('Carnegie Mellon University  ·  11-751/18-781 Speech Recognition and Understanding  ·  '
               'Final project, November 2026', size=16, color=INK2)),
