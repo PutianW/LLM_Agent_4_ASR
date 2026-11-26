@@ -1,0 +1,89 @@
+[step] report-4pages: review fixes, regenerate tables, figures, slides; compile; checks  2026-11-26T06:10:04Z  code 17be044-dirty
+tables: ['ablations.tex', 'data.tex', 'main.tex']
+figures: ['ablations_delta_slide.png', 'accuracy_worse_col.pdf', 'accuracy_worse_slide.png', 'e1_main_slide.png']
+wrote report/slides.pptx (9 slides)
+warning: report.tex:81: Underfull \hbox (badness 1521) in paragraph at lines 74--81
+warning: report.tex:89: Underfull \hbox (badness 1112) in paragraph at lines 82--89
+warning: report.tex:136: Underfull \hbox (badness 1259) in paragraph at lines 132--136
+warning: report.tex:199: Underfull \hbox (badness 1210) in paragraph at lines 194--199
+warning: report.tex:203: Underfull \hbox (badness 1072) in paragraph at lines 200--203
+warning: report.tex:203: Underfull \hbox (badness 3343) in paragraph at lines 200--203
+warning: report.tex:203: Underfull \hbox (badness 2269) in paragraph at lines 200--203
+warning: report.tex:286: Underfull \hbox (badness 1210) in paragraph at lines 278--286
+warning: report.tex:340: Underfull \vbox (badness 2418) has occurred while \output is active
+warning: report.tex:350: Underfull \hbox (badness 1137) in paragraph at lines 348--350
+warning: report.tex:400: Underfull \hbox (badness 10000) in paragraph at lines 399--400
+warning: warnings were issued by the TeX engine; use --print and/or --keep-logs for details.
+note: Running xdvipdfmx ...
+note: Writing `/tmp/claude-1001/-home-putian-LLM-Agent-4-ASR/54d96f74-91cf-4f26-a30b-e60425f1133a/scratchpad/build/report.pdf` (111.556640625 KiB)
+note: Skipped writing 1 intermediate files (use --keep-intermediates to keep them)
+/tmp/claude-1001/-home-putian-LLM-Agent-4-ASR/54d96f74-91cf-4f26-a30b-e60425f1133a/scratchpad/build/report.pdf: 5 pages; content 3.97 pages (REFERENCES on page 4, limit 4) OK; references 0.62 pages (limit 1) OK
+0 old codes in 6 sources (none)
+/tmp/claude-1001/-home-putian-LLM-Agent-4-ASR/54d96f74-91cf-4f26-a30b-e60425f1133a/scratchpad/build/report.pdf: 5 pages; content 3.94 pages (REFERENCES on page 4, limit 4) OK; references 0.63 pages (limit 1) OK
+copied report.pdf (114188 bytes)
+report/report.pdf: 5 pages; content 3.94 pages (REFERENCES on page 4, limit 4) OK; references 0.63 pages (limit 1) OK
+0 old codes in 6 sources (none)
+ascii check: 5 files, 0 non-ASCII lines
+loaded: 3 .env values, 410 ConEC person names (371 also in the references), 44 word lists (10276 entries), 314885 reference 8-grams, 270011 PDF/passage 8-grams (266895 not in references)
+history: 114 commits, 485 distinct blobs
+commit author/committer email domains (entries over all commits): {'noreply': 228}
+blobs over 1 MB: 0; largest: report/slides.pptx (0.5 MB), report/slides.pptx (0.4 MB), steps/20261125-0039_B_agent-prompt-dev/logs/tool.log (0.2 MB), steps/20261124-2225_A_tool-server/logs/tool.log (0.2 MB), report/requirements/11751_Course_Project_Template.pdf (0.2 MB)
+--- counts (blobs or messages) ---
+    27  .env value of HF_HOME
+    17  ConEC person names (also in Earnings-21 refs)
+     6  IPv4-like strings (not 127.0.0.1/0.0.0.0)
+     2  PDF/passage 8-grams not in refs
+     1  email domain: aut.ee.ethz.ch
+     1  email domain: ieee.org
+     2  forbidden path: ConEC-type file
+    10  images skipped (not text)
+     2  reference-text 8-grams
+--- paths per finding ---
+.env value of HF_HOME: 9 paths
+     CLAUDE.md
+     README.md
+     asr/server.py
+     scripts/tmux_run.sh
+     steps/20261124-2026_A_audio-env/logs/20261124_A_audio-env.log
+     steps/20261124-2026_A_audio-env/summary.md
+     steps/20261124-2105_A_llm-env-vllm/logs/vllm.log
+     steps/20261124-2105_A_llm-env-vllm/summary.md
+     steps/20261124-2225_A_tool-server/summary.md
+ConEC person names (also in Earnings-21 refs): 4 paths
+     agent/test_agent.py [1 names, 0 not in refs]
+     agent/test_agent.py [2 names, 0 not in refs]
+     eval/test_metrics.py [1 names, 0 not in refs]
+     steps/20261124-2118_A_manifests/summary.md [1 names, 0 not in refs]
+IPv4-like strings (not 127.0.0.1/0.0.0.0): 4 paths
+     envs/audio.txt [8]
+     envs/llm.txt [12]
+     steps/20261124-2026_A_audio-env/logs/20261124_A_audio-env.log [8]
+     steps/20261124-2105_A_llm-env-vllm/logs/20261124_A_llm-env.log [12]
+PDF/passage 8-grams not in refs: 2 paths
+     docs/research/06_tool_libraries.md [3]
+     report/checkpoint/spconf.sty [1]
+forbidden path: ConEC-type file: 2 paths
+     data_prep/earnings21/conec_stats.py
+     docs/research/04_earnings21_conec.md
+reference-text 8-grams: 1 paths
+     report/slides.pptx [4]
+[scan] after fe8b382
+history: 115 commits, 494 distinct blobs
+commit author/committer email domains (entries over all commits): {'noreply': 230}
+blobs over 1 MB: 0; largest: report/slides.pptx (0.5 MB), report/slides.pptx (0.5 MB), report/slides.pptx (0.4 MB), steps/20261125-0039_B_agent-prompt-dev/logs/tool.log (0.2 MB), steps/20261124-2225_A_tool-server/logs/tool.log (0.2 MB)
+--- counts (blobs or messages) ---
+    27  .env value of HF_HOME
+    17  ConEC person names (also in Earnings-21 refs)
+     6  IPv4-like strings (not 127.0.0.1/0.0.0.0)
+     2  PDF/passage 8-grams not in refs
+     1  email domain: aut.ee.ethz.ch
+     1  email domain: ieee.org
+     2  forbidden path: ConEC-type file
+    11  images skipped (not text)
+     3  reference-text 8-grams
+--- paths per finding ---
+.env value of HF_HOME: 9 paths
+     CLAUDE.md
+     README.md
+     asr/server.py
+     scripts/tmux_run.sh
