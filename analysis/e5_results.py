@@ -1,8 +1,10 @@
-"""E5 results from the reviewer's final labels in exp/e5/cases.tsv (analysis/e5_review.py wrote it; the reviewer fills
-the last column, final_label). Counts only, no text: no reference, transcript, tool result or ConEC content leaves exp/.
+"""E5 (the report's error analysis) from the reviewer's final labels in exp/e5/cases.tsv (analysis/e5_review.py wrote it;
+the reviewer fills the last column, final_label). Counts only, no text: no reference, transcript, tool result or ConEC
+content leaves exp/.
 
 Writes results/tables/e5_labels.{md,csv,json} (cases per stratum and final label, and how often the final label equals
-the pre-label), report/tables/e5.tex (the report's Table 6) and results/figures/e5_labels_slide.png (for the slides).
+the pre-label), report/tables/e5.tex (the report's error-analysis table) and report/figures/e5_labels_slide.png (for
+the slides).
 It refuses to run while any final_label is empty, so that no number comes from the pre-labels alone.
 Usage: /opt/p10/venvs/plot/bin/python -I analysis/e5_results.py
 """
@@ -104,9 +106,9 @@ def main():
         ax.set_axisbelow(True)
         ax.tick_params(axis='y', length=0)
         ax.legend(title='Stratum', loc='lower right', frameon=False)
-        fig.savefig(ROOT / 'results' / 'figures' / 'e5_labels_slide.png', dpi=200, bbox_inches='tight')
+        fig.savefig(ROOT / 'report' / 'figures' / 'e5_labels_slide.png', dpi=200, bbox_inches='tight')
         plt.close(fig)
-    print('wrote results/tables/e5_labels.{md,csv,json}, report/tables/e5.tex, results/figures/e5_labels_slide.png')
+    print('wrote results/tables/e5_labels.{md,csv,json}, report/tables/e5.tex, report/figures/e5_labels_slide.png')
     return 0
 
 

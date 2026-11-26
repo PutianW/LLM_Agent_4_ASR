@@ -1,8 +1,9 @@
 """Builds report/slides.pptx, the 7-minute final presentation (16:9, 9 slides), with python-pptx.
 
 All text is in editable text boxes or native tables, the system diagram is native shapes, and the plots are the PNGs in
-results/figures/ (analysis/plot_figures.py slides). Each slide's speaker notes hold its talking points and its time.
-Numbers come from results/tables/ and steps/ (see report/report.tex). Placeholders in red wait for the E5 review.
+report/figures/ (analysis/plot_figures.py slides). Each slide's speaker notes hold its talking points and its time.
+Numbers come from results/tables/ and steps/ (see report/report.tex). Systems and experiments are named as in
+report/names.md. Placeholders in red wait for the error-analysis review.
 Runs in the plot env: /opt/p10/venvs/plot/bin/python -I report/make_slides.py
 """
 import datetime
@@ -17,7 +18,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
-FIG = ROOT / 'results' / 'figures'
+FIG = ROOT / 'report' / 'figures'
 OUT = ROOT / 'report' / 'slides.pptx'
 FONT = 'Calibri'
 INK, INK2, MUTED = '0B0B0B', '52514E', '8A8984'
@@ -217,15 +218,16 @@ def slide_problem(prs):
     panel.fill.fore_color.rgb = rgb(LIGHT_GRAY)
     panel.line.fill.background()
     panel.shadow.inherit = False
-    rows = [('Reference', 'Ingersoll Rand', INK, 'three'), ('OWSM-CTC', 'Igrisol Ran', ORANGE, '3'),
-            ('Our agent', 'Ingersoll Rand', BLUE, '3')]
+    rows = [('Reference', 'Ingersoll Rand', INK, 'three'), ('Baseline-ASR', 'Igrisol Ran', ORANGE, '3'),
+            ('Agent', 'Ingersoll Rand', BLUE, '3')]
     for i, (label, name, color, number) in enumerate(rows):
         y = 1.82 + i * 0.78
-        text_box(s, 0.7, y, 1.4, 0.7, [P(fmt(label, size=16, bold=True, color=INK2))])
-        text_box(s, 2.1, y, 5.8, 0.75, [P(fmt('The strength of ', size=19), fmt(name, size=19, bold=True, color=color),
+        text_box(s, 0.7, y, 1.75, 0.7, [P(fmt(label, size=16, bold=True, color=INK2))])
+        text_box(s, 2.45, y, 5.45, 0.75, [P(fmt('The strength of ', size=19), fmt(name, size=19, bold=True, color=color),
                                           fmt(f' team aligned around these {number} priorities.', size=19))])
     callout(s, 8.3, 1.25, 4.45, 1.4, 'WER 9.4%, entities 67%',
-            'OWSM-CTC v4 on Eval-10: only 67% of 2,351 named entities are exactly right', color=ORANGE)
+            'Baseline-ASR (OWSM-CTC v4) on Eval-10: only 67% of 2,351 named entities are exactly right',
+            color=ORANGE)
     callout(s, 8.3, 2.8, 4.45, 1.4, 'N-best rewriting is not enough',
             'An LLM that sees only the N-best list can add a missing name only from its own memory, and it changes '
             'correct words',
@@ -249,8 +251,8 @@ def slide_problem(prs):
     notes(s, 45, [
         'Earnings calls: the recognizer gets most words right; WER is 9.4% on Eval-10.',
         'But only 67% of the 2,351 named entities are exactly right, and names carry the content.',
-        'Example: both words of the company name are misrecognized; the agent restores it ("3" and "three" match '
-        'after normalization).',
+        'Example: Baseline-ASR, the OWSM-CTC output, misrecognizes both words of the company name; Agent restores '
+        'it ("3" and "three" match after normalization).',
         'Prior work: contextual biasing changes or retrains the recognizer; generative error correction rewrites the '
         'N-best list, but can add a missing word only from the model\'s own memory and often breaks correct words; '
         'recent agents re-listen or retrieve candidates.',
@@ -327,25 +329,31 @@ def slide_setup(prs):
     ])
     text_box(s, 7.3, 1.45, 5.45, 5.5, [
         P(fmt('Baselines', size=19, bold=True), after=4),
-        P(fmt('B0: ', size=16, bold=True), fmt('OWSM-CTC output, no correction', size=16), bullet=True, after=3),
-        P(fmt('B1-Q: ', size=16, bold=True), fmt('Qwen2.5-7B, no tools; h0, 5-best and the whole word list in one '
-                                                 'prompt', size=16), bullet=True, after=3),
-        P(fmt('B1-F: ', size=16, bold=True), fmt('the same prompt to Gemini 3.8 Flash', size=16), bullet=True,
-          after=12),
+        P(fmt('Baseline-ASR: ', size=15, bold=True), fmt('OWSM-CTC output, no correction', size=15), bullet=True,
+          after=3),
+        P(fmt('Baseline-Qwen: ', size=15, bold=True), fmt('Qwen2.5-7B, no tools; h0, 5-best and the whole word list '
+                                                          'in one prompt', size=15), bullet=True, after=3),
+        P(fmt('Baseline-Gemini: ', size=15, bold=True), fmt('the same prompt to Gemini 3.8 Flash', size=15),
+          bullet=True, after=12),
         P(fmt('Experiments', size=19, bold=True), after=4),
-        P(fmt('E1 ', size=16, bold=True), fmt('main result, Eval-10 and Test-B', size=16), bullet=True, after=3),
-        P(fmt('E2 ', size=16, bold=True), fmt('flow: (a) fixed pipeline vs (b) ReAct', size=16), bullet=True,
+        P(fmt('Main comparison: ', size=15, bold=True), fmt('baselines vs Agent, Eval-10 and Test-B', size=15),
+          bullet=True, after=3),
+        P(fmt('Flow ablation: ', size=15, bold=True), fmt('Agent-Pipeline vs Agent (ReAct)', size=15), bullet=True,
           after=3),
-        P(fmt('E3 ', size=16, bold=True), fmt('tools: none, ASR only, knowledge only, both', size=16), bullet=True,
+        P(fmt('Tool ablation: ', size=15, bold=True), fmt('Agent-NoTools, Agent-ASR, Agent-KB', size=15),
+          bullet=True, after=3),
+        P(fmt('Harness ablation: ', size=15, bold=True), fmt('Agent w/o evidence rule, w/o CTC check, w/o both '
+                                                             'checks, w/o JSON contract', size=15), bullet=True,
           after=3),
-        P(fmt('E4 ', size=16, bold=True), fmt('harness: remove one part at a time', size=16), bullet=True, after=3),
-        P(fmt('E5 ', size=16, bold=True), fmt('error analysis of 100 cases', size=16), bullet=True),
+        P(fmt('Error analysis: ', size=15, bold=True), fmt('100 cases of Agent', size=15), bullet=True),
     ])
     footer(s, 4)
     notes(s, 40, [
         'Earnings-21 with ConEC: real earnings calls with a context word list, documents and participant names.',
         'Split by call: 4 dev calls for all tuning, then Eval-10 and the 29 other calls (Test-B) as test sets.',
-        'Baselines: the CTC output, and LLMs that read the same prompt without tools: our Qwen and Gemini 3.8 Flash.',
+        'Baselines: Baseline-ASR is the CTC output; Baseline-Qwen and Baseline-Gemini are LLMs that read the same '
+        'prompt without tools: our Qwen and Gemini 3.8 Flash.',
+        'Experiments: the main comparison; flow, tool and harness ablations of Agent; an error analysis.',
         'We froze everything with a git tag before testing, and ran each test configuration once.',
         'The metric is strict: an entity counts only if every word is right.',
     ])
@@ -353,56 +361,57 @@ def slide_setup(prs):
 
 def slide_e1(prs):
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    set_title(s, 'E1: the agent beats CTC and Qwen alone, but not Gemini')
+    set_title(s, 'Main comparison: Agent beats two baselines, not Baseline-Gemini', size=27)
     picture(s, 'e1_main_slide.png', 0.75, 1.3, w=11.8)
     y = 5.85
-    callout(s, 0.6, y, 3.9, 1.1, '+4.2 / +3.3 points', 'over B0 on Eval-10 / Test-B (paired tests, p < 10⁻¹⁶); '
-            'WER not worse', color=BLUE, size=14)
-    callout(s, 4.7, y, 3.9, 1.1, '+3.0 / +2.5 points', 'over tool-free Qwen, which barely beats B0 and raises WER',
-            color=BLUE, size=14)
-    callout(s, 8.8, y, 3.95, 1.1, '16 points behind Gemini', 'same prompt, no tools: Gemini +20.3 / +19.8 over B0, '
-            'Qwen only +1.2 / +0.8', color=ORANGE, size=14)
+    callout(s, 0.6, y, 3.9, 1.1, '+4.2 / +3.3 points', 'over Baseline-ASR on Eval-10 / Test-B (paired tests, '
+            'p < 10⁻¹⁶); WER not worse', color=BLUE, size=14)
+    callout(s, 4.7, y, 3.9, 1.1, '+3.0 / +2.5 points', 'over Baseline-Qwen, which barely beats Baseline-ASR and '
+            'raises WER', color=BLUE, size=14)
+    callout(s, 8.8, y, 3.95, 1.1, 'Baseline-Gemini: +16 points', 'same prompt, no tools: +20.3 / +19.8 over '
+            'Baseline-ASR; Baseline-Qwen only +1.2 / +0.8', color=ORANGE, size=14)
     footer(s, 5)
     notes(s, 55, [
         'Core-entity accuracy with 95% bootstrap intervals over calls; blue is Eval-10, green Test-B.',
-        'The agent improves over the CTC output by 4.2 points on Eval-10 and 3.3 on Test-B. The whiskers are per '
+        'Agent improves over Baseline-ASR, the CTC output, by 4.2 points on Eval-10 and 3.3 on Test-B. The whiskers are per '
         'system and overlap because calls differ; the paired 95% interval of the gain is +2.7 to +5.8 points on '
         'Eval-10 and +2.5 to +4.1 on Test-B, and WER does not get worse.',
-        'It also beats Qwen without tools, which barely helps and raises WER, because it rewrites correct words.',
-        'But Gemini 3.8 Flash without any tools is 16 points above the agent. Given exactly the same prompt, Gemini '
-        'gains 20 points over B0 and Qwen about 1: that difference is the model, through its use of the word list '
-        'or what it already knows about these companies.',
+        'It also beats Baseline-Qwen, Qwen without tools, which barely helps and raises WER, because it rewrites '
+        'correct words.',
+        'But Baseline-Gemini, Gemini 3.8 Flash without any tools, is 16 points above Agent. Given exactly the same '
+        'prompt, Baseline-Gemini gains 20 points over Baseline-ASR and Baseline-Qwen about 1: that difference is the '
+        'model, through its use of the word list or what it already knows about these companies.',
     ])
 
 
 def slide_ablations(prs):
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    set_title(s, 'E2–E4: tools and the output contract matter most')
+    set_title(s, 'Ablations: tools and the JSON contract matter most')
     picture(s, 'ablations_delta_slide.png', 1.1, 1.2, w=11.12)
-    text_box(s, 0.6, 5.45, 12.1, 0.4, [P(fmt('Each variant minus the default agent on Eval-10; whiskers: paired 95% '
-                                              'bootstrap interval over the 11 calls; gray: the interval includes 0',
-                                              size=13, color=INK2))])
+    text_box(s, 0.6, 5.45, 12.1, 0.4, [P(fmt('Each system minus Agent on Eval-10; whiskers: paired 95% bootstrap '
+                                              'interval over the 11 calls; gray: the interval includes 0; lower WER '
+                                              'is better', size=13, color=INK2))])
     y, w, gap = 5.95, 2.9, 0.17
-    items = [('Flow', 'fixed pipeline +2.5 to +2.8 over ReAct'),
-             ('Tools', 'without tools −5.4; knowledge tools carry the gain'),
-             ('Checks', 'accuracy within 1 point; WER +1.4 without both'),
-             ('Output', 'free text +4.4, but breaks 50 entities (vs 25)')]
+    items = [('Flow', 'Agent-Pipeline +2.5 to +2.8 over Agent (ReAct)'),
+             ('Tools', 'Agent-NoTools −5.4; Agent-KB as good as Agent'),
+             ('Harness: checks', 'accuracy within 1 point; WER +1.4 w/o both'),
+             ('Harness: JSON', 'w/o JSON contract +4.4, but breaks 50 entities (vs 25)')]
     for i, (head, text) in enumerate(items):
         callout(s, 0.6 + i * (w + gap), y, w, 1.05, head, text, color=BLUE, size=14, anchor=MSO_ANCHOR.TOP)
     footer(s, 6)
     notes(s, 70, [
-        'Each dot is a variant minus the default agent, with its paired 95% interval over the 11 calls; gray means '
-        'the interval includes zero; the dashed line is B0.',
-        'Flow: running the tools for the model in a fixed pipeline beats letting it choose, by 2.5 points under the '
-        'same harness (2.8 with the CTC check only). The 7B model picks tools poorly and often gives an edit span '
-        'one word too wide.',
-        'Tools: without tools the agent drops 5.4 points, below B0; knowledge tools alone are as good as both '
-        'groups; the ASR tools add nothing on top of them.',
-        'Harness: removing one check leaves accuracy unchanged but raises WER; removing both raises WER by 1.4 '
-        'points and breaks 86 entities instead of 25.',
-        'Surprise: dropping the JSON output contract and letting the agent write the corrected sentence, which we '
-        'align to h0, adds 4.4 points and lowers WER by 0.3, but it changes many more words: it breaks 50 correct '
-        'entities instead of 25, and 403 segments get worse instead of 283 (627 better instead of 371).',
+        'Each dot is a system minus Agent, with its paired 95% interval over the 11 calls; gray means the interval '
+        'includes zero; the dashed line is Baseline-ASR.',
+        'Flow: Agent-Pipeline runs the tools for the model in a fixed order and beats Agent, which chooses its tools '
+        'with ReAct, by 2.5 points under the same harness (2.8 with the CTC check only). The 7B model picks tools '
+        'poorly and often gives an edit span one word too wide.',
+        'Tools: Agent-NoTools drops 5.4 points, below Baseline-ASR; Agent-KB, with the knowledge tools only, is as '
+        'good as Agent; the ASR tools add no accuracy on top of the knowledge tools.',
+        'Harness: Agent without one check keeps its accuracy but raises WER; without both checks WER rises by 1.4 '
+        'points and 86 entities break instead of 25.',
+        'Surprise: Agent w/o JSON contract writes the corrected sentence, which we align to h0. It adds 4.4 points '
+        'and lowers WER by 0.3, but it changes many more words: it breaks 50 correct entities instead of 25, and '
+        '403 segments get worse instead of 283 (627 better instead of 371).',
     ])
 
 
@@ -415,21 +424,22 @@ def slide_harm(prs):
         P(fmt('Harm on Eval-10', size=19, bold=True), after=4),
         P(fmt(f'Agent: 283 of 1,849 segments worse, 371{nb}better', size=16), bullet=True, after=3),
         P(fmt('Of the segments whose WER changed, worse:', size=16), ('\n', {}),
-          fmt(f'agent{nb}43%, B1-Q{nb}62%, B1-F{nb}7.5%', size=16), bullet=True, after=3),
-        P(fmt(f'Without both checks: 725{nb}worse', size=16), bullet=True, after=3),
+          fmt(f'Agent{nb}43%, Baseline-Qwen{nb}62%, Baseline-Gemini{nb}7.5%', size=16), bullet=True, after=3),
+        P(fmt(f'Agent w/o both checks: 725{nb}worse', size=16), bullet=True, after=3),
         P(fmt('Agent breaks 1.6% of correct entities; most harm is outside entities', size=16), bullet=True,
           after=12),
         P(fmt('Cost', size=19, bold=True), after=4),
         P(fmt(f'Agent: 4.3 tool calls, 13.8k prompt tokens, 32–63{nb}s per segment', size=16), bullet=True, after=3),
-        P(fmt(f'B1: 5–7{nb}s per segment', size=16), bullet=True, after=3),
+        P(fmt(f'5–7{nb}s per segment for Baseline-Qwen and Baseline-Gemini', size=16), bullet=True, after=3),
         P(fmt(f'Whole project: L40S instance 25.7{nb}h ($57.5), Gemini{nb}$21.96', size=16), bullet=True),
     ])
     footer(s, 7)
     notes(s, 50, [
         'Up and to the left is better: more entities right, fewer segments made worse.',
-        'The agent makes 283 of 1,849 segments worse; among the segments it changes, 43% get worse. Qwen without '
-        'tools is worse (62%), Gemini much better (7.5%).',
-        'Without the evidence rule and the CTC check, 725 segments get worse: the checks are what keep harm down.',
+        'Agent makes 283 of 1,849 segments worse; among the segments it changes, 43% get worse. Baseline-Qwen is '
+        'worse (62%), Baseline-Gemini much better (7.5%).',
+        'Agent w/o both checks, the evidence rule and the CTC check, makes 725 segments worse: the checks are what '
+        'keep harm down.',
         'Cost: about 4 tool calls and 14k prompt tokens per segment, 32-63 s; the whole project used one L40S for '
         '25.7 hours and $22 of Gemini calls.',
     ])
@@ -437,13 +447,13 @@ def slide_harm(prs):
 
 def slide_e5(prs):
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    set_title(s, 'E5: why the agent fails')
-    text_box(s, 0.6, 1.4, 6.6, 5.4, [P(fmt('[Figure: final E5 labels by stratum, drawn after the review]',
+    set_title(s, 'Error analysis: why Agent fails')
+    text_box(s, 0.6, 1.4, 6.6, 5.4, [P(fmt('[Figure: final labels by stratum, drawn after the review]',
                                            size=18, color=RED), align=PP_ALIGN.CENTER)],
              fill=LIGHT_GRAY, anchor=MSO_ANCHOR.MIDDLE)
     text_box(s, 7.6, 1.4, 5.15, 5.4, [
         P(fmt('Sample', size=19, bold=True), after=4),
-        P(fmt('100 cases from the agent\'s Eval-10 run: 30 harmful, 30 missed, 20 rejected, 20 corrected',
+        P(fmt('100 cases from Agent\'s Eval-10 run: 30 harmful, 30 missed, 20 rejected, 20 corrected',
               size=16), bullet=True, after=3),
         P(fmt('Pre-labelled by an LLM (Claude), then every case reviewed with its audio and labelled by one author',
               size=16),
@@ -455,8 +465,8 @@ def slide_e5(prs):
         P(fmt('[One short example]', size=16, color=RED), bullet=True),
     ])
     footer(s, 8)
-    notes(s, 45, ['[To be written after the E5 review: the sample, the main failure categories with counts, and '
-                  'one example.]'])
+    notes(s, 45, ['[To be written after the error-analysis review: the sample, the main failure categories with '
+                  'counts, and one example.]'])
 
 
 def slide_conclusion(prs):
@@ -465,14 +475,15 @@ def slide_conclusion(prs):
     text_box(s, 0.6, 1.4, 6.0, 5.5, [
         P(fmt('Conclusions', size=22, bold=True, color=BLUE), after=10),
         P(fmt('RQ1: ', size=19, bold=True), fmt('tools and harness help a frozen 7B model (+4.2 / +3.3 points), '
-                                                'but Gemini without tools is 16 points better', size=19),
+                                                'but Baseline-Gemini is 16 points better', size=19),
           bullet=True, after=12),
         P(fmt('RQ2: ', size=19, bold=True), fmt('tools matter most (5.4 points), mainly the knowledge tools; the '
                                                 'harness cuts both ways: checks cut harm, the JSON contract costs 4.4 '
-                                                'points; a fixed flow beats ReAct by 2.8', size=19), bullet=True,
+                                                'points; Agent-Pipeline beats ReAct by 2.5–2.8', size=19),
+          bullet=True,
           after=12),
         P(fmt('RQ3: ', size=19, bold=True), fmt('15% of segments made worse, mostly outside entities; ', size=19),
-          fmt('[E5 categories]', size=19, color=RED), bullet=True),
+          fmt('[error-analysis categories]', size=19, color=RED), bullet=True),
     ])
     text_box(s, 7.0, 1.4, 5.75, 5.5, [
         P(fmt('Future directions', size=22, bold=True, color=AQUA), after=10),
@@ -485,10 +496,11 @@ def slide_conclusion(prs):
     ])
     footer(s, 9)
     notes(s, 45, [
-        'RQ1: the agent is a real but modest improvement for a 7B model; a stronger model without tools wins.',
+        'RQ1: Agent is a real but modest improvement for a 7B model; Baseline-Gemini, a stronger model without '
+        'tools, wins.',
         'RQ2: having tools matters most for accuracy, and mostly the knowledge tools; the harness is as big a lever '
-        'in both directions (checks against harm, the JSON contract against accuracy); the fixed flow beats ReAct.',
-        'RQ3: the agent still hurts 15% of segments, mostly words outside the entities [E5 summary].',
+        'in both directions (checks against harm, the JSON contract against accuracy); Agent-Pipeline beats ReAct.',
+        'RQ3: Agent still hurts 15% of segments, mostly words outside the entities [error-analysis summary].',
         'Next: put a stronger model in the same harness, make free-text output the default, and run the parts of '
         'our plan we did not reach.',
         'Thank you; happy to take questions.',

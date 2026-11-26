@@ -27,8 +27,9 @@
 % --------------------
 \def\x{{\mathbf x}}
 \def\L{{\cal L}}
-% Placeholders for the E5 numbers, filled in after the manual review.
+% Placeholders for the error-analysis numbers, filled in after the manual review.
 \newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+% System and experiment names: report/names.md maps them to the run codes of configs/, results/ and steps/.
 
 
 \title{Audio and Knowledge Grounded LLM Agents for Named-Entity Error Correction in ASR}
@@ -36,7 +37,7 @@
 
 \name{
 \begin{tabular}{c}
-Putian Wang$^1$\sthanks{Equal contributions}, Jim Zhou$^{1*}$, Jinchuan Tian$^{1}$\sthanks{Assigned TA}
+Putian Wang$^1$\sthanks{Equal contributions}, Jim Zhou$^{1*}$
 \end{tabular}
 }
 \address{$^1$ Carnegie Mellon University\\
@@ -53,17 +54,14 @@ Putian Wang$^1$\sthanks{Equal contributions}, Jim Zhou$^{1*}$, Jinchuan Tian$^{1
 
 \begin{abstract}
 Speech recognizers transcribe most words of an earnings call correctly but miss many of the names and domain terms that carry its content.
-We study whether a tool-using large language model (LLM) agent can correct such errors without any training.
-A frozen Qwen2.5-7B-Instruct agent reads the OWSM-CTC v4 transcript and its 5-best list, and gathers evidence with three ASR tools (Whisper re-transcription of the segment or of a span, and CTC re-scoring of an edit) and two knowledge tools (lookup in the call's context word list and retrieval over its documents).
-A deterministic harness keeps at most three span edits that pass an evidence rule and a CTC check against the audio.
-On the 11 Eval-10 calls of Earnings-21 with ConEC contexts, the agent raises strict core-entity accuracy from 67.0\% to 71.2\% ($+4.2$ points, 95\% CI $[+2.7, +5.8]$), and on the other 29 test calls from 64.9\% to 68.2\%, without raising the word error rate; it also beats tool-free correction by the same model.
-Tool-free correction by a stronger model, Gemini 3.8 Flash, which reads the call's whole word list in its prompt, reaches 87.3\% and 84.6\%.
-In ablations, the knowledge tools carry the gain of the tools, a fixed tool pipeline beats ReAct by 2.5--2.8 points, the two checks cut the segments made worse from 725 to 283 at no cost in accuracy, and a free-text output aligned to the transcript adds 4.4 points over index-based JSON edits.
+Contextual biasing must change the recognizer, and generative error correction can supply a missing word only from the language model's own knowledge and often changes correct words.
+We build a training-free agent: a frozen Qwen2.5-7B-Instruct reads the OWSM-CTC v4 transcript and 5-best list and gathers evidence with ASR tools (Whisper, CTC re-scoring) and knowledge tools (the call's word list and documents), and a deterministic harness keeps an edit only if its new words appear in that evidence and the CTC model accepts it.
+On Earnings-21 with ConEC contexts, the agent raises strict entity accuracy from 67.0\% to 71.2\% on Eval-10 and from 64.9\% to 68.2\% on 29 further calls without raising the word error rate, beating tool-free correction by the same model; tool-free Gemini 3.8 Flash, reading the whole word list, reaches 87.3\% and 84.6\%.
+Ablations show that the tools and the JSON output format matter most and that the harness's checks cut the segments made worse from 725 to 283.
 \end{abstract}
 
 \begin{keywords}
-automatic speech recognition, large language models, LLM agents,
-named-entity correction, retrieval-augmented generation
+automatic speech recognition, named-entity correction, large language models, LLM agents, retrieval-augmented generation
 \end{keywords}
 
 
@@ -71,96 +69,103 @@ named-entity correction, retrieval-augmented generation
 \section{Introduction}
 \label{sec:intro}
 ASR systems often transcribe most of an utterance correctly but miss the rare words that carry the most information: names of people, companies and products, and domain terms~\cite{earnings21,conec}.
-On the 11 calls of Earnings-21's Eval-10 subset, the OWSM-CTC v4 model we build on~\cite{owsmctc,owsmv4} has a word error rate (WER) of 9.4\%, yet it transcribes only 67\% of the names of people, organizations, places, and products exactly.
-Contextual biasing feeds a list of expected words into the recognizer~\cite{deepcontext,le2021}, which needs model changes or training.
-Generative error correction (GER) instead asks a language model to rewrite the ASR N-best list~\cite{hyporadise,tap,nbestt5}, possibly with acoustic features~\cite{whisperingllama}.
-It can supply a word that no hypothesis contains only from the language model's own knowledge, and it often changes words that were already correct: on WSJ, 64\% of the utterances whose WER changes under static (single-pass) GER get worse~\cite{voicememory}.
-Recent agentic systems re-transcribe suspicious spans~\cite{agenticger} or retrieve entity candidates and verify hypothesis variants~\cite{recover}, building on LLMs that reason and act with tools~\cite{react,toolformer} and on retrieval-augmented generation~\cite{rag}.
+On the 11 calls of Earnings-21's Eval-10 subset, the OWSM-CTC v4 model we build on~\cite{owsmctc,owsmv4} has a word error rate (WER) of 9.4\%, yet only 67\% of the names of people, organizations, places and products come out exactly right.
 
-An agent can instead bring in such words from evidence.
-We build one that combines acoustic evidence (Whisper re-transcription and CTC re-scoring) with knowledge evidence (the call's own word list and documents) inside a deterministic harness, which keeps an edit only if its new words appear in that evidence and the CTC model accepts it.
-Every model stays frozen, so that any gain comes from prompting and the agent infrastructure, and we measure separately what the flow, the tools, and the harness contribute.
-We ask three questions:
-(RQ1) Does the tool-using agent beat the CTC output and tool-free LLM correction, including a stronger LLM?
-(RQ2) Which matters most: the agentic flow, the tools, or the harness?
+Two lines of work target such errors.
+Contextual biasing feeds a list of expected words into the recognizer, through a bias encoder trained with the model~\cite{deepcontext} or by shallow fusion during decoding~\cite{le2021}.
+Generative error correction (GER) asks a language model to rewrite the ASR N-best list~\cite{hyporadise,tap,nbestt5}, possibly with acoustic features~\cite{whisperingllama}.
+Recent agentic systems let an LLM re-transcribe suspicious spans~\cite{agenticger} or retrieve entity candidates and verify hypothesis variants~\cite{recover}, building on LLMs that act with tools~\cite{react,toolformer} and on retrieval-augmented generation~\cite{rag}.
+Biasing needs access to the decoder and often training.
+GER can supply a word that no hypothesis contains only from the language model's own knowledge, and it often changes correct words: on WSJ, 64\% of the utterances whose WER changes under single-pass GER get worse~\cite{voicememory}.
+Agents may copy wrong evidence, and the separate effects of their flow, tools and checks are rarely measured.
+
+We build an agent that combines acoustic evidence (Whisper re-transcription, CTC re-scoring) with knowledge evidence (the call's word list and documents) inside a deterministic harness, which keeps an edit only if its new words appear in that evidence and the CTC model accepts it.
+As agreed with our TA, no model is trained, the baselines are the CTC model alone and LLM correction without tools, and the agent gets knowledge tools besides ASR tools.
+We ask:
+(RQ1) Does the agent beat the CTC output and tool-free LLM correction, including a stronger LLM?
+(RQ2) Which matters most: the flow, the tools, or the harness?
 (RQ3) When does the agent make a transcript worse, and why?
-On Earnings-21 with ConEC contexts, the agent beats the CTC output and tool-free correction by the same 7B model on two test sets, but stays 16 points below Gemini reading the whole word list without tools (Sec.~\ref{ssec:e1}).
-Its knowledge tools carry the gain of the tools, a fixed tool pipeline beats free tool choice, and the harness matters in two opposite ways: its checks keep harm down, while its output contract of index-based edits costs accuracy (Sec.~\ref{ssec:ablations}).
-Section~\ref{sec:e5} analyses the agent's failures.
+On Earnings-21, the agent gains 4.2 and 3.3 points of entity accuracy on two test sets without raising WER, but stays 16 points below Gemini reading the whole word list without tools.\footnote{Code, configurations and result summaries: \url{https://github.com/PutianW/LLM_Agent_4_ASR}}
 
-\textbf{Discussion with the TAs.}
-At the proposal stage, TA Masao Someki advised us to focus on named entities or domain terms, to use OWSM-CTC as the first-pass recognizer, to work on AMI or a financial or medical dataset, and to compare with a larger OWLS model~\cite{owls}; our audit of AMI led us to Earnings-21 (Sec.~\ref{ssec:data}).
-On November 12, our assigned TA Jinchuan Tian set five constraints that this work follows:
-(1) no training or fine-tuning, only prompting and agent infrastructure on one cloud GPU;
-(2) cost is measured and reported, not optimized;
-(3) two kinds of baselines, the CTC model alone (no larger ASR model such as OWLS) and LLM reasoning without tools, including a stronger LLM;
-(4) knowledge-base tools such as retrieval besides the ASR tools;
-(5) experiments on how the agentic flow, the tools, and the harness affect accuracy.
+
+
+\section{Problem formulation}
+\label{sec:problem}
+
+\subsection{Inputs, outputs, and intermediate representations}
+\label{ssec:io}
+The input is a 16\,kHz speech segment $\mathbf{x}$ of an earnings call and the call's context: a word list $\mathcal{W}$ and text passages $\mathcal{P}$ from its slides, press releases and participant names.
+A CTC model gives the greedy hypothesis $h_0=(w_1,\dots,w_n)$, a 5-best list $\mathcal{H}$, and word confidences $c_i\in[0,1]$: the lowest token probability inside a word under forced alignment, where a token's probability is its mean frame posterior.
+The marked positions $\mathcal{M}_\theta$ are the words with $c_i<\theta$ and the positions where an alternative in $\mathcal{H}$ differs from $h_0$.
+An edit $e=(s,t,r)$ replaces the words $[s,t)$ of $h_0$ with at most four words $r$ ($s=t$ inserts, an empty $r$ deletes).
+The output is $\hat{y}=h_0\oplus\mathcal{A}^\ast$, $h_0$ with at most three non-overlapping edits $\mathcal{A}^\ast$ applied ($\mathcal{A}^\ast=\emptyset$ abstains), selected from the edits $\mathcal{A}$ that an agent proposes after collecting tool observations $\mathcal{O}$.
+Two quantities decide the selection: the evidence vocabulary $V(\mathcal{O},\mathcal{H})$ holds the words of the transcripts, list entries and passages that the tools return (except a call's own hint words) and the words where an alternative in $\mathcal{H}$ differs from $h_0$ that $h_0$ does not contain; $\nu(e)$ denotes the words that $e$ brings into $h_0$.
+The CTC score of an edit is
+\begin{equation}
+\Delta(e)=\log P_{\mathrm{CTC}}(h_0\oplus e\mid\mathbf{x})-\log P_{\mathrm{CTC}}(h_0\mid\mathbf{x}).
+\label{eq:delta}
+\end{equation}
+
+\subsection{Objective}
+\label{ssec:objective}
+Let $\mathcal{N}$ be the core entities in the references of a test set (Sec.~\ref{ssec:data}), and $\mathrm{Acc}(\hat{y})$ the share of $\mathcal{N}$ that $\hat{y}$ transcribes exactly (strict entity accuracy).
+We seek the design $\phi$ (flow, tools, prompt, $\theta$, and the threshold $\tau$ of Eq.~\eqref{eq:keep}) that raises accuracy without raising the WER:
+\begin{equation}
+\max_{\phi}\ \mathrm{Acc}(\hat{y}_\phi)\quad\text{s.t.}\quad\mathrm{WER}(\hat{y}_\phi)\le\mathrm{WER}(h_0).
+\label{eq:objective}
+\end{equation}
+No model is trained, so $\phi$ is chosen on development data.
+
+\subsection{Previous approaches}
+\label{ssec:previous}
+Contextual biasing changes the decoder: shallow fusion adds the score of a biasing model built from $\mathcal{W}$ with a weight $\lambda$~\cite{le2021},
+\begin{equation}
+\hat{y}=\arg\max_{y'}\ \log P_{\mathrm{ASR}}(y'\mid\mathbf{x})+\lambda\log P_{\mathcal{W}}(y'),
+\label{eq:biasing}
+\end{equation}
+and deep biasing trains the recognizer to condition on the list, $P_{\mathrm{ASR}}(y'\mid\mathbf{x},\mathcal{W})$~\cite{deepcontext}.
+GER maps the N-best list to a transcript with a language model~\cite{hyporadise,tap,nbestt5}, optionally with acoustic features~\cite{whisperingllama},
+\begin{equation}
+\hat{y}=\arg\max_{y'}\ P_{\mathrm{LM}}(y'\mid\mathcal{H}),
+\label{eq:ger}
+\end{equation}
+so a word outside $\mathcal{H}$ can only come from the LM's parameters.
+An LLM prompted with the context, as in our tool-free baselines (Sec.~\ref{ssec:baselines}), applies all the edits $\mathcal{A}=\mathrm{LLM}(h_0,\mathcal{H},\mathcal{M}_\theta,\mathcal{W})$ it proposes; agentic correction~\cite{agenticger,recover} first gathers $\mathcal{O}$ with tools and proposes $\mathcal{A}=\mathrm{LLM}(h_0,\mathcal{H},\mathcal{M}_\theta,\mathcal{O})$.
+Our agent keeps only the edits that pass two deterministic checks:
+\begin{equation}
+\mathcal{A}^\ast=\{e\in\mathcal{A}:\ \nu(e)\subseteq V(\mathcal{O},\mathcal{H})\ \wedge\ \Delta(e)\ge\tau\}.
+\label{eq:keep}
+\end{equation}
+Unlike Eq.~\eqref{eq:biasing}, it needs no access to the decoder; unlike Eq.~\eqref{eq:ger}, it can bring in words from outside $\mathcal{H}$, but only words found in evidence.
 
 
 
 \section{Method}
 \label{sec:method}
 
-\subsection{Problem formulation}
-\label{ssec:problem}
-Let $\mathbf{x}$ be a segment of speech and $h_0=(w_1,\dots,w_n)$ its greedy OWSM-CTC transcript.
-Let $\mathcal{H}$ be its 5-best list and $c_i$ the confidence of word $w_i$, defined as the lowest token probability inside the word under CTC forced alignment, where a token's probability is its mean frame posterior.
-Each call also comes with knowledge: a context word list and documents.
-The agent proposes a set $E$ of at most three non-overlapping span edits $e=(s,t,r)$, and the system outputs $\hat h = h_0 \oplus E^\ast$, that is $h_0$ with the kept edits $E^\ast \subseteq E$ applied.
-Each edit replaces words $[s,t)$ of $h_0$ with at most four words $r$; $s=t$ inserts and an empty $r$ deletes.
-$E=\emptyset$ means that the agent abstains.
-An edit is kept only if it passes two checks.
-The \emph{evidence rule} requires every word that $r$ brings in to appear in a tool result obtained for this segment, or in an alternative of $\mathcal{H}$ where it differs from $h_0$, provided $h_0$ does not contain that word.
-A call made with hint words is no evidence for those words, and words are compared in lower case, without punctuation.
-An edit that shortens or deletes must also be matched at its position by an alternative in $\mathcal{H}$ or by a Whisper transcript aligned to $h_0$.
-The \emph{CTC check}, an acoustic check, requires
-\begin{equation}
-\Delta(e) = \log P_{\mathrm{CTC}}(h_0 \oplus e \mid \mathbf{x}) - \log P_{\mathrm{CTC}}(h_0 \mid \mathbf{x}) \ge \tau ,
-\label{eq:delta}
-\end{equation}
-where $\tau=-15$ is set on development data.
-The goal is to raise entity accuracy while keeping harmful edits rare.
-
-\subsection{Front end, agent, and tools}
+\subsection{Front end and agent}
 \label{ssec:agent}
-The front end runs OWSM-CTC v4 (1B)~\cite{owsmctc,owsmv4} from ESPnet~\cite{espnet} once per segment, zero-padded to the model's 30\,s window.
-Greedy CTC~\cite{ctc} decoding gives $h_0$; a CTC prefix beam search (beam 10), rescored with exact CTC likelihoods, gives $\mathcal{H}$; and forced alignment gives word times and confidences.
-The agent is Qwen2.5-7B-Instruct~\cite{qwen25}, served with vLLM~\cite{vllm} and native tool calling in a ReAct loop~\cite{react}, at temperature 0.
-Its prompt shows $h_0$ with word indices and marks the low-confidence words: those with $c_i<\theta=0.5$, and those where an alternative in $\mathcal{H}$ differs from $h_0$; it also lists these differences.
-The agent may call the five tools in Table~\ref{tab:tools}: three ASR tools and two knowledge tools.
-It reaches the word list only through \texttt{lookup\_terms}.
-A tool server keeps OWSM-CTC, Whisper large-v3~\cite{whisper} and the retrieval embedder loaded, and serves repeated calls from a cache.
-The final prompt (v3, tuned on development data) asks the agent to call \texttt{listen\_full} before any other tool and then to look up the candidate spans, most doubtful first.
-The agent gives each span as the indices of its first and last word (inclusive), which the code converts to $[s,t)$.
-
-The harness is the deterministic code around the LLM (Algorithm~\ref{alg:agent}).
-After at most eight tool calls, a final call with schema-constrained JSON output returns the edits, each as the word indices of its span and a replacement; we call this format (at most three edits of at most four words) the \emph{output contract}.
-Invalid output gets one repair attempt, after which the agent abstains.
-Each edit must then pass the evidence rule and Eq.~\eqref{eq:delta}.
-Both checks are computed and logged for every proposed edit, so that either can be removed afterwards without a new run.
-
-\textbf{Fixed pipeline.}
-As the alternative flow, a fixed pipeline runs the tools for the model: for each of the three lowest-confidence spans it calls \texttt{lookup\_terms}, \texttt{search\_docs} with the span text, and \texttt{listen\_span} with the top five lookups as hints, and it calls \texttt{listen\_full} once per segment.
-One LLM call then decides on the edits, with the same output format.
-As defined in our plan before tuning, its edits go through the CTC check only; we also score them with the full harness from the same run.
+The front end runs OWSM-CTC v4 (1B)~\cite{owsmctc,owsmv4} from ESPnet~\cite{espnet} once per segment, zero-padded to its 30\,s window: greedy CTC~\cite{ctc} decoding gives $h_0$, a CTC prefix beam search rescored with exact CTC likelihoods gives $\mathcal{H}$, and forced alignment gives word times and the confidences $c_i$ (Sec.~\ref{ssec:io}).
+The agent, Qwen2.5-7B-Instruct~\cite{qwen25} served with vLLM~\cite{vllm}, calls tools natively in a ReAct loop~\cite{react}.
+Its prompt shows $h_0$ with word indices, marks $\mathcal{M}_\theta$, lists the differing alternatives of $\mathcal{H}$, and asks it to call \texttt{listen\_full} first and then to look up the candidate spans, most doubtful first.
+It may call the five tools of Table~\ref{tab:tools} at most $k_{\max}=8$ times (repeats come from a cache): three ASR tools built on Whisper large-v3~\cite{whisper} and the CTC model, and two knowledge tools, its only access to $\mathcal{W}$ and $\mathcal{P}$.
 
 \begin{table}[t]
 \centering
-\caption{Agent tools: three ASR tools, then two knowledge tools. Optional hint words go into Whisper's prompt.}
+\caption{The agent's tools: three ASR tools, then two knowledge tools. Hint words go into Whisper's prompt.}
 \label{tab:tools}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}p{0.27\columnwidth}p{0.69\columnwidth}@{}}
+\begin{tabular}{@{}p{0.25\columnwidth}p{0.71\columnwidth}@{}}
 \toprule
 Tool & Returns \\
 \midrule
-\texttt{listen\_full} & Whisper transcript of the segment, optionally with hint words \\
-\texttt{listen\_span} & Whisper transcript of one span with 0.75\,s of context on each side; output with too many words for its duration, a repeated phrase, or a caption phrase is rejected \\
-\texttt{verify} & $\Delta(e)$ of Eq.~\eqref{eq:delta} over the whole segment, after giving the replacement the capitalization and final punctuation of the words it replaces; also per-word alignment scores \\
+\texttt{listen\_full} & Whisper transcript of the segment, with optional hints \\
+\texttt{listen\_span} & Whisper transcript of one span with 0.75\,s of context on each side; hallucination-like output is rejected \\
+\texttt{verify} & $\Delta(e)$ of Eq.~\eqref{eq:delta} and per-word alignment scores \\
 \midrule
-\texttt{lookup\_terms} & Up to 8 entries of the call's word list closest to the span's words or adjacent word pairs: exact, fuzzy (similarity $\ge 0.6$), and phonetic (Metaphone, NYSIIS) matches \\
-\texttt{search\_docs} & Top 3 of the call's 80-word passages from its slides, press releases and participant names, by cosine similarity of bge-small embeddings~\cite{cpack} \\
+\texttt{lookup\_terms} & Up to 8 closest entries of $\mathcal{W}$: exact, fuzzy, phonetic \\
+\texttt{search\_docs} & Top 3 80-word passages of $\mathcal{P}$ (bge-small~\cite{cpack}) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -170,202 +175,151 @@ Tool & Returns \\
 \label{alg:agent}
 \small
 \begin{algorithmic}[1]
-\Require $h_0$, $\mathcal{H}$, confidences $c$, tools, budget $B=8$
-\State $O \gets \emptyset$ \Comment{tool observations}
-\For{$k = 1,\dots,B$}
-  \State $a_k \gets \mathrm{LLM}(h_0, \mathcal{H}, \mathrm{marks}_\theta(c), O)$
-  \If{$a_k$ is \textsc{stop}} \textbf{break} \EndIf
-  \State $O \gets O \cup \{\mathrm{run}(a_k)\}$ \Comment{cached if repeated}
+\Require $h_0$, $\mathcal{H}$, $\mathcal{M}_\theta$, tools, budget $k_{\max}=8$
+\State $\mathcal{O} \gets \emptyset$ \Comment{tool observations}
+\For{$k = 1,\dots,k_{\max}$}
+  \State $q_k \gets \mathrm{LLM}(h_0, \mathcal{H}, \mathcal{M}_\theta, \mathcal{O})$ \Comment{tool call or stop}
+  \State \textbf{if} $q_k$ is \textsc{stop} \textbf{then break}
+  \State $\mathcal{O} \gets \mathcal{O} \cup \{\mathrm{run}(q_k)\}$ \Comment{cached if repeated}
 \EndFor
-\State $E \gets \mathrm{LLM}_{\mathrm{json}}(h_0, \mathcal{H}, O)$ \Comment{one repair, else $\emptyset$}
-\State $E^\ast \gets \{e \in E : \mathrm{evidence}(e, \mathcal{H}, O) \wedge \Delta(e) \ge \tau\}$
-\State \Return $h_0 \oplus E^\ast$
+\State $\mathcal{A} \gets \mathrm{LLM}_{\mathrm{json}}(h_0, \mathcal{H}, \mathcal{M}_\theta, \mathcal{O})$ \Comment{one repair, else $\emptyset$}
+\State $\mathcal{A}^\ast \gets \{e \in \mathcal{A} : \nu(e)\subseteq V(\mathcal{O},\mathcal{H}) \wedge \Delta(e) \ge \tau\}$
+\State \Return $h_0 \oplus \mathcal{A}^\ast$
 \end{algorithmic}
 \end{algorithm}
 
+\subsection{Harness}
+\label{ssec:harness}
+The harness is the deterministic code around the LLM (Algorithm~\ref{alg:agent}).
+When the agent stops calling tools, a final call with schema-constrained JSON output returns its edits $\mathcal{A}$, each as the indices of the first and last word of its span and a replacement (converted to $[s,t)$); we call this format, at most three edits of at most four words, the \emph{JSON contract}.
+Invalid output gets one repair attempt, after which the agent abstains.
+The kept edits $\mathcal{A}^\ast$ pass Eq.~\eqref{eq:keep}: the \emph{evidence rule} $\nu(e)\subseteq V(\mathcal{O},\mathcal{H})$, which also requires an edit that shortens $h_0$ or brings in no new word to be matched at its position by an alternative in $\mathcal{H}$ or a Whisper transcript aligned to $h_0$ (words compared in lower case, without punctuation), and the \emph{CTC check} $\Delta(e)\ge\tau$, with $\Delta$ of Eq.~\eqref{eq:delta} computed by \texttt{verify} on the whole segment.
+Both checks are logged for every proposed edit, so either can be removed afterwards without a new run.
+
+\textbf{Fixed pipeline.}
+Agent-Pipeline replaces the ReAct loop with a fixed tool sequence: for each of the three lowest-confidence spans, \texttt{lookup\_terms}, \texttt{search\_docs} with the span text, and \texttt{listen\_span} with the top five lookups as hints, plus \texttt{listen\_full} once per segment; one LLM call then proposes the edits under the same JSON contract.
+As planned before tuning, its edits pass the CTC check only; we also score them with the full harness.
 
 
-\section{Experimental setup}
+
+\section{Experiments}
 \label{sec:experiments}
 
-\subsection{Data}
+\subsection{Datasets}
 \label{ssec:data}
-Earnings-21~\cite{earnings21} contains 44 English earnings calls (39.3\,h).
-ConEC~\cite{conec} adds corrected references and entity tags, and real context for each call: a word list (median 691 unique words, distractors included), the slides and press releases, and the participant names.
-These feed \texttt{lookup\_terms} and \texttt{search\_docs}.
-We first audited AMI~\cite{ami}, as suggested at the proposal stage, but its \texttt{full-corpus-ASR} evaluation set has only 71 named-entity mentions, and four dev and test meetings of its \texttt{scenario-only} partition are in the data OWSM was trained on.
-Core entities are PERSON, ORG, GPE, LOC, and PRODUCT; entities that are only ``the'' or ``and'' are dropped.
-Financial terms (COVID, COVID-19, EBITDA, GAAP, non-GAAP, and SEC when tagged ORG) and the quarters Q1--Q4 (when tagged GPE or PRODUCT) are scored separately.
-We cut segments of at most 29.5\,s at sentence boundaries found from ConEC's word timestamps (the 32\% of words without a timestamp are timed by forced alignment with OWSM-CTC), never inside an entity; we split longer sentences, add 0.1\,s of lead-in, and split the data by call (Table~\ref{tab:data}).
-The other 40 calls form two test sets: Earnings-21's official Eval-10 subset (11 calls) and the remaining 29 calls (Test-B).
-Our checkpoint's planning counts differ because the final segmentation splits long sentences and does not merge across pauses over 3\,s (about 2\% more segments), and because each entity span now counts once (planning counted both ids on the 471 spans that ConEC re-tagged).
+Earnings-21~\cite{earnings21} has 44 English earnings calls (39.3\,h); its Hugging Face release is already 16\,kHz, so no resampling is needed.
+ConEC~\cite{conec} adds corrected references and entity tags and, per call, a word list (median 691 unique words, distractors included), slides and press releases, and participant names.
+ConEC gives no time to 32\% of its tokens, including every token that carries punctuation; we time each run of them by CTC forced alignment with OWSM-CTC between its timed neighbours.
+Segments of at most 29.5\,s are cut at sentence boundaries, never inside an entity or across a pause over 3\,s, with longer sentences split and 0.1\,s of lead-in.
+Core entities are PERSON, ORG, GPE, LOC and PRODUCT, without entities that are only ``the'' or ``and''; financial terms (e.g., EBITDA) and the quarters Q1--Q4 are scored separately.
+On 471 spans ConEC kept Rev's entity id beside its own; each span counts once, with ConEC's type.
+This deduplication and the segmentation are why our counts differ from our planning counts (2\% more segments, fewer entities).
+The calls are split into 4 development calls, Earnings-21's official Eval-10 subset (11 calls) and the other 29 (Test-B; Table~\ref{tab:data}).
+Test-B is scored on 5,457 of its 5,459 entities, since the normalizer merges two one-word entities into neighbouring tokens.
 
 \begin{table}[t]
 \centering
-\caption{Earnings-21 splits (final segmentation; hours of segmented audio).
-$^{\dagger}$5,457 are scored: the normalizer merges two one-word entities into neighbouring tokens (a spelled-out number into a number, a word for ``plus'' into a symbol), which leaves them no token of their own.}
+\caption{Earnings-21 splits after segmentation.}
 \label{tab:data}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \input{tables/data}
 \end{table}
 
-\begin{table*}[t]
+\subsection{Baselines}
+\label{ssec:baselines}
+Baseline-ASR is the OWSM-CTC greedy output $h_0$.
+Its WER (9.40\% on Eval-10, 8.85\% on Test-B) lies between the 7.98\% of Whisper large and the 10.41\% of an in-domain transducer that the ConEC paper reports on Earnings-21 with the same normalizer~\cite{conec}, although on other call sets and segments.
+Baseline-Qwen and Baseline-Gemini correct without tools: one prompt holds $h_0$ with the agent's marks and alternatives plus the whole word list $\mathcal{W}$, and the answer uses the same JSON edits, with no audio and no checks.
+Baseline-Qwen uses Qwen2.5-7B; Baseline-Gemini sends the prompt to Gemini 3.8 Flash (\texttt{gemini-3.8-flash})~\cite{gemini} through its API, with a thinking budget of 0, which scored best on development data.
+
+\begin{table}[t]
 \centering
-\caption{E1: core-entity accuracy (\%, 95\% bootstrap interval over calls), accuracy by type, WER (\%), entities fixed and broken, segments made better and worse, harmful edit rate (HER, \%: segments made worse among those whose WER changed), and entity break rate (EBR, \%: entities correct in $h_0$ that the edits break). Best accuracy and WER in bold.}
-\label{tab:e1}
+\caption{Main comparison: core-entity accuracy (\%, 95\% bootstrap CI over calls), WER, segments made worse, HER and EBR (\%). Best in bold.}
+\label{tab:main}
 \scriptsize
-\setlength{\tabcolsep}{3.2pt}
-\input{tables/e1}
-\end{table*}
+\setlength{\tabcolsep}{3.4pt}
+\input{tables/main}
+\end{table}
 
 \begin{table*}[t]
 \centering
-\caption{E2--E4 on Eval-10. $\Delta$: variant minus the default agent, in points, with a 95\% paired bootstrap interval over the 11 calls. McNemar: $b$ entities the default gets right and the variant wrong, $c$ the reverse, exact two-sided $p$. E2~(a) with the full harness and the E4 rows without a check are rescored from the logged checks of the (a) run and the default run; the other rows are runs of their own.}
+\caption{Ablations on Eval-10. $\Delta$: system minus Agent (points; 95\% paired bootstrap CI over the 11 calls). McNemar: $b$ entities Agent gets right and the system wrong, $c$ the reverse, exact two-sided $p$. The w/o-check rows and Agent-Pipeline, full harness, are rescored from logged checks.}
 \label{tab:ablations}
 \scriptsize
 \setlength{\tabcolsep}{3.1pt}
 \input{tables/ablations}
 \end{table*}
 
-\subsection{Baselines and experimental design}
-\label{ssec:design}
-There are two kinds of baselines.
-\textbf{B0} is the OWSM-CTC greedy output, with no correction.
-\textbf{B1} is LLM reasoning without tools: a single prompt holds $h_0$ with the same marks and alternatives as the agent's prompt, plus the call's whole word list, and the output uses the same JSON edit format, with no audio, no evidence rule, and no CTC check.
-\textbf{B1-Q} uses Qwen2.5-7B; \textbf{B1-F} sends the same prompt to the stronger Gemini 3.8 Flash (\texttt{gemini-3.8-flash}), a model of the Gemini family~\cite{gemini}, through its API.
-Its thinking budget is 0, the smallest, which scored 89.1\% on development data, against 83.3\% with a budget of 4,096 tokens, with which it abstained more; even at 0, it thought briefly on about 30\% of the development segments.
-The default agent uses the ReAct flow, all five tools, the full harness, and a budget of eight calls.
-
-\textbf{Experiments.}
-E1 compares B0, B1-Q, B1-F and the agent on Eval-10 and Test-B.
-E2 compares the fixed pipeline~(a) with ReAct~(b); E3 gives the agent no tools, only the ASR tools, only the knowledge tools, or both, always with the full harness (without tools, only the 5-best alternatives can serve as evidence); E4 removes one part of the harness at a time, and both checks together.
-Without the output contract, the agent writes the corrected sentence as free text, which is aligned to $h_0$ with a Levenshtein alignment to obtain the edits, with no limit on their number or length; both checks still apply.
-E2--E4 run on Eval-10.
+\subsection{Experimental setups}
+\label{ssec:setups}
+\textbf{Systems.}
+Agent, our default, uses the ReAct flow, all five tools, the full harness and $k_{\max}=8$.
+The main comparison runs the three baselines and Agent on Eval-10 and Test-B; the ablations run on Eval-10.
+The flow ablation compares Agent-Pipeline with Agent.
+The tool ablation gives the agent no tools (Agent-NoTools; only $\mathcal{H}$ can serve as evidence), only the ASR tools (Agent-ASR) or only the knowledge tools (Agent-KB), always with the full harness.
+The harness ablation removes the evidence rule, the CTC check, both, or the JSON contract (Agent w/o \ldots); without the contract, the agent writes the corrected sentence, which Levenshtein alignment to $h_0$ turns into edits of any number and length, still checked.
+The prefix beam search keeps 5 distinct texts from a beam of 10; Whisper decodes greedily in fp16; both LLMs run at temperature 0; $\theta=0.5$, $\tau=-15$, and the agent's prompt is version v3.
 
 \textbf{Protocol.}
-All design choices were made on the four development calls.
-We swept $\theta$ with B1-Q (accuracy is equal at 0.3 and 0.5 and lower above, where more marked words lead to more harmful edits) and $\tau$ over the logged edits of the first ReAct prompt, the fixed pipeline and the knowledge-only agent (each within 0.3 points of its peak from $-25$ to $-15$); we chose $-15$, the most conservative value, and kept it for prompt v3, although $-25$ would add 0.5 points there.
-Prompt tuning raised the ReAct agent's development accuracy from 71.8\% (v1, which rarely listened to the audio) to 73.2\% (v3); the fixed pipeline reached 75.7\%, but we kept ReAct as the default, as planned before tuning.
-All configurations were then frozen with a git tag, and each test configuration ran once; no run crashed or was resumed.
-The default agent is also E2~(b), E3's run with both tool groups, and E4's full harness.
-Since the checks act only on the final edits, E4's variants without the evidence rule or the CTC check are scored from the default run's logged checks.
+All of $\phi$ in Eq.~\eqref{eq:objective} was chosen on the four development calls: $\theta$ with Baseline-Qwen, and $\tau$ over the logged edits of three development runs (each within 0.3 points of its peak from $-25$ to $-15$), where we chose the most conservative value and kept it for prompt v3, although $-25$ would add 0.5 points there.
+Prompt tuning raised the ReAct agent's development accuracy from 71.8\% (v1) to 73.2\% (v3); Agent-Pipeline reached 75.7\%, but we kept ReAct as the default, as planned before tuning.
+All configurations were then frozen with a git tag, and each test configuration ran once, without crashes.
 
-\subsection{Metrics and compute}
-\label{ssec:metrics}
-References and hypotheses are compared after Whisper's English text normalizer~\cite{whisper}, and entity spans are mapped through it.
-The main metric is strict core-entity accuracy: an entity is correct only if all its words are transcribed correctly and nothing is inserted inside it.
-We also report accuracy by type and for the separately scored terms, WER, entity WER (word errors inside core-entity spans over their reference words), and harm: the harmful edit rate (HER, among segments whose WER the system changes, the fraction that gets worse), the number of segments made worse, and the entity break rate (EBR, the fraction of entities correct in $h_0$ that the edits break).
-Significance comes from a paired bootstrap over calls with 10,000 resamples~\cite{bisani}, for differences in accuracy and WER, and from the exact McNemar test on entities~\cite{gillick}; McNemar treats entities as independent, although they cluster in calls, so its $p$-values are optimistic, and the call-level intervals are the more conservative test.
-Everything ran on one AWS \texttt{g6e.2xlarge} instance (NVIDIA L40S, 48\,GB), which holds vLLM and the tool server, with the full Whisper large-v3, on one GPU.
+\textbf{Metrics.}
+Texts are compared after Whisper's English normalizer~\cite{whisper}, with entity spans mapped through it; an entity is correct only if all its words are right and nothing is inserted inside it.
+We also report WER, entity WER (word errors inside entity spans over their reference words), the segments made worse, the harmful edit rate (HER: the share of segments whose WER changed that got worse) and the entity break rate (EBR: the share of entities correct in $h_0$ that the edits break).
+Significance comes from a paired bootstrap over calls (10,000 resamples)~\cite{bisani} and the exact McNemar test on entities~\cite{gillick}, whose $p$-values are optimistic because entities cluster in calls.
+All runs used one AWS \texttt{g6e.2xlarge} instance with an NVIDIA L40S (48\,GB).
 
+\subsection{Results and discussion}
+\label{ssec:results}
 
+\textbf{Main comparison (RQ1).}
+On Eval-10 (Table~\ref{tab:main}), Agent raises core-entity accuracy from 67.0\% (Baseline-ASR) to 71.2\%, by 4.2 points (95\% CI $[+2.7, +5.8]$; 124 entities fixed, 25 broken, McNemar $p=5.7{\times}10^{-17}$), and lowers WER by 0.13 points.
+Test-B repeats the result: $+3.3$ points ($[+2.5, +4.1]$, $p=4.7{\times}10^{-27}$), with WER unchanged ($-0.03$, interval includes 0).
+Agent also beats Baseline-Qwen by 3.0 and 2.5 points ($p<10^{-6}$), whose gain over Baseline-ASR is borderline ($+1.2$ and $+0.8$, intervals include 0) and which raises WER by 0.35 and 0.47 points by rewriting correct words.
+Baseline-Gemini, however, is 16.1 and 16.4 points above Agent, with the lowest WER and the least harm.
+It reads the same prompt as Baseline-Qwen, so the 19-point gap between them comes from the model: from better use of the word list, from prior knowledge of the names, or both.
+Agent gains most on ORG and PRODUCT ($+5.8$ and $+6.5$ points on Eval-10) and least on PERSON ($+2.4$, against $+21$ for Baseline-Gemini); entity WER falls from 29.4\% to 25.6\% (Eval-10) and from 31.4\% to 28.3\% (Test-B), and the separately scored financial terms rise only on Test-B (86.6\% to 89.7\%).
+For RQ1, tools and harness help a 7B model, but a stronger model reading the whole word list does far better without them.
 
-\section{Results}
-\label{sec:results}
-
-\subsection{Main result (E1)}
-\label{ssec:e1}
-Table~\ref{tab:e1} and Fig.~\ref{fig:e1} show E1.
-On Eval-10, the agent raises core-entity accuracy from 67.0\% (B0) to 71.2\%, by 4.2 points (95\% CI $[+2.7, +5.8]$): it fixes 124 entities and breaks 25 (McNemar $p=5.7{\times}10^{-17}$), and it lowers WER by 0.13 points.
-Test-B, with 2.3 times as many entities, repeats the result: $+3.3$ points ($[+2.5, +4.1]$, $p=4.7{\times}10^{-27}$), with WER unchanged ($-0.03$, interval includes 0).
-The agent also beats B1-Q by 3.0 and 2.5 points ($p<10^{-6}$ on both sets).
-B1-Q's own gain over B0 is borderline ($+1.2$ and $+0.8$ points, intervals include 0, McNemar $p=0.039$ and $0.046$), and it raises WER by 0.35 and 0.47 points, because it rewrites many correct words.
-B1-F, however, is 16.1 and 16.4 points above the agent, with the lowest WER and the least harm of the three correcting systems.
-B1-Q and B1-F read the same prompt, so the 19-point gap between them comes from the model: from better use of the word list, from prior knowledge of company and person names, or both; we did not run B1-F without the word list, which would separate the two.
-The agent gains most on ORG and PRODUCT entities ($+5.8$ and $+6.5$ points on Eval-10) and little on PERSON ($+2.4$), where B1-F gains 21 points; GPE and LOC start near 90\%.
-Entity WER falls from 29.4\% to 25.6\% on Eval-10 and from 31.4\% to 28.3\% on Test-B (B1-F: 11.3\% and 13.5\%).
-The separately scored financial terms (62 and 194) start high in $h_0$ (93.5\% and 86.6\%); the agent leaves Eval-10's unchanged and raises Test-B's to 89.7\%, while B1-F reaches 96.8\% and 97.4\%. The quarters (12 and 41) stay at 91.7\% and 100\% for every system.
-The answer to RQ1 is therefore mixed: tools and harness make a 7B model a useful corrector that rarely breaks entities (EBR 1.6\%), although it still makes 15\% of the segments worse; a stronger model that reads the whole word list does far better without tools.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/e1_main_col.pdf}
-\caption{E1: core-entity accuracy with 95\% bootstrap intervals over calls, on Eval-10 (2,351 entities) and Test-B (5,457 entities).}
-\label{fig:e1}
-\end{figure}
-
-\subsection{Flow, tools, and harness (E2--E4)}
-\label{ssec:ablations}
-Table~\ref{tab:ablations} compares every variant with the default agent on Eval-10.
-
-\textbf{Flow (E2).}
-The fixed pipeline beats ReAct by 2.8 points with the CTC check alone ($p=1.0{\times}10^{-6}$) and by 2.5 points with the full harness, and it also lowers WER, with prompts ten times shorter (Table~\ref{tab:cost}).
-On development data, the ReAct agent proposed the right replacement for 43 misrecognized entities but lost 17 of them to an edit span that did not match the entity, mostly one word too wide, against 8 of 60 for the fixed pipeline.
-Running the tools for the model avoids its weak tool choice and reduces these span errors.
-
-\textbf{Tools (E3).}
-Without tools, the agent is 5.4 points below the default and 1.2 points below B0 ($p=0.013$): it mostly copies 5-best alternatives, which pass both checks by construction: they differ from $h_0$, and the CTC model that produced them scores them almost as high as $h_0$.
-The knowledge tools alone are as good as both tool groups ($+0.4$ points, $p=0.52$) and 1.5 points better than the ASR tools alone ($p=0.0074$), which are 1.1 points below the default.
-The ASR tools help on their own (4.3 points above no tools); on top of the knowledge tools they add no entity accuracy, but they lower WER by 0.14 points: 371 segments get better instead of 269, with the same 283 made worse.
-
-\textbf{Harness (E4).}
-Removing the evidence rule or the CTC check alone leaves entity accuracy unchanged ($p=0.31$ and 1) but raises WER, by 0.19 and 0.34 points, and the segments made worse, from 283 to 416 and 434.
-Removing both lowers accuracy by 0.9 points and raises WER by 1.4 points, with 725 segments made worse.
-The checks thus mainly protect the rest of the transcript; they also prevent entity breaks (25 instead of 86), but they reject some correct fixes too (124 instead of 163 fixed), so accuracy moves by only 0.9 points.
-Removing the output contract has the largest effect: the agent then writes the corrected sentence, and accuracy rises by 4.4 points ($p=5.9{\times}10^{-15}$) while WER falls by 0.31 points.
-The 7B model writes the right words more reliably than it gives their word indices, but without the limit of three short edits it also changes more words and breaks 50 correct entities instead of 25.
-For RQ2, the tools and the output contract matter most: removing all tools costs 5.4 points, mostly the knowledge tools' gain, and the contract costs 4.4 points. The checks hold harm down. The flow matters less: the fixed pipeline gains 2.5 points under the same harness.
-
-\subsection{Harm and cost}
-\label{ssec:harm}
-Fig.~\ref{fig:harm} places every system by accuracy and by the number of segments it makes worse.
-The default agent changes the WER of 654 of the 1,849 Eval-10 segments and makes 283 of them worse (HER 43\%), against 551 for B1-Q (62\%) and 51 for B1-F (7.5\%).
-Most of this harm falls outside the entities: the agent breaks only 1.6\% of the entities that $h_0$ had right, against 5.0\% for B1-Q.
-
-Table~\ref{tab:cost} lists behaviour and cost.
-The agent makes 4.3 tool calls per segment and reads 13.8k prompt tokens over its LLM calls, five times B1's prompt.
-Its latency is 32\,s per segment on Test-B and 63\,s on Eval-10, where it shared the GPU with two other agent runs, against 5--7\,s for B1.
-The project used the \texttt{g6e.2xlarge} instance for 25.7\,h (\$57.5 at \$2.24/h), of which the 13 test runs took 5.45\,h (2.95\,h for Eval-10 and 2.50\,h for Test-B, three runs at a time); the Gemini API cost \$21.96 in all: \$4.47 on Eval-10, \$11.00 on Test-B, and about \$6.5 for development.
+\textbf{Flow, tools and harness (RQ2).}
+Table~\ref{tab:ablations} compares each ablation with Agent on Eval-10.
+\emph{Flow:} Agent-Pipeline beats Agent by 2.8 points with the CTC check only ($p=1.0{\times}10^{-6}$) and by 2.5 with the full harness, with lower WER and prompts ten times shorter; on development data the ReAct agent more often lost a right replacement to an edit span one word too wide.
+\emph{Tools:} Agent-NoTools is 5.4 points below Agent and 1.2 below Baseline-ASR ($p=0.013$): it mostly copies 5-best alternatives, which count as evidence and which the CTC model scores almost as high as $h_0$.
+Agent-KB matches Agent ($+0.4$, $p=0.52$) and beats Agent-ASR by 1.5 points ($p=0.0074$); the ASR tools help alone ($+4.3$ over Agent-NoTools) and, on top of the knowledge tools, lower WER by 0.14 points.
+\emph{Harness:} removing the evidence rule or the CTC check keeps the accuracy ($p=0.31$ and 1) but raises WER by 0.19 and 0.34 points and the segments made worse from 283 to 416 and 434; removing both costs 0.9 points and adds 1.4 points of WER, with 725 segments made worse and 86 entities broken instead of 25.
+Agent w/o JSON contract gains 4.4 points ($p=5.9{\times}10^{-15}$) and lowers WER by 0.31: the 7B model writes the right words more reliably than it gives their indices, but without the limit of three short edits it breaks 50 correct entities instead of 25.
+For RQ2, the tools and the JSON contract matter most (5.4 and 4.4 points), the checks hold harm down, and the flow matters less (2.5 points).
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/accuracy_worse_col.pdf}
-\caption{Eval-10: core-entity accuracy against the number of segments made worse (of 1,849). Up and to the left is better. ``$-$'' marks a part of the harness removed from the default agent; (a) is E2's fixed pipeline, with the CTC check only or with the full harness.}
+\caption{Eval-10: core-entity accuracy against segments made worse (of 1,849); up and to the left is better. ``w/o'': a harness part removed from Agent.}
 \label{fig:harm}
 \end{figure}
 
-\begin{table}[t]
-\centering
-\caption{Behaviour and cost per segment (tool calls, prompt and output tokens summed over a segment's LLM calls, latency), and per run (wall time, GPU time of the agent's own tool calls on the tool server, without vLLM's, and Gemini API cost). Runs overlapped three at a time. B1-F's output tokens leave out its thought tokens (59 and 64 per segment), which the API cost includes.}
-\label{tab:cost}
-\scriptsize
-\setlength{\tabcolsep}{3pt}
-\input{tables/cost}
-\end{table}
-
-
-
-\section{Error analysis (E5)}
-\label{sec:e5}
-To see when and why the agent fails (RQ3), we drew a stratified sample of 100 cases from the default agent's Eval-10 run, with a fixed seed and at most one case per segment:
-30 harmful segments (15 of the 22 in which a kept edit broke a core entity, some of them not worse in WER, and 15 of the 265 made worse without breaking one);
-30 missed entities, wrong in both $h_0$ and the output (of 652);
-20 rejected edits (10 by the evidence rule, of 630, and 10 by the CTC check, of 287);
-and 20 corrected entities (of 124).
-Each case was pre-labelled by an LLM (Claude) from the reference, $h_0$, the alternatives, the tool calls, and the checks, and then reviewed case by case, with its audio, and finally labelled by one of the authors.
-The labels are the seven failure categories of our plan (missed error, wrong location, no correct candidate, wrong choice, over-trusting Whisper, injected distractor, loop or format failure), plus correct, rightly rejected, and wrongly rejected.
-Table~\ref{tab:e5} gives the final labels.
-
-\tbd{E5 findings, to be written after the review: the most frequent failure categories among harmful and missed cases, how often the checks rejected rightly, and one or two short examples with the Earnings-21 reference and the system output only.}
+\textbf{Harm and cost.}
+Agent changes the WER of 654 of the 1,849 Eval-10 segments and makes 283 worse (HER 43\%; Fig.~\ref{fig:harm}), against 551 for Baseline-Qwen (62\%) and 51 for Baseline-Gemini (7.5\%); most of this harm falls outside the entities (EBR 1.6\%, against 5.0\% for Baseline-Qwen).
+Agent makes 4.3 tool calls and reads 13.8k prompt tokens per segment (five times Baseline-Qwen's) and takes 32--63\,s per segment (the slower Eval-10 runs shared the GPU), against 5--7\,s for the baselines.
+The project used the instance for 25.7\,h (\$57.5), 5.45\,h of it for the 13 test runs, and \$21.96 of Gemini calls.
 
 \begin{table}[t]
 \centering
-\caption{E5: final labels of the 100 sampled cases by stratum.}
-\label{tab:e5}
+\caption{Error analysis: final labels of the 100 cases, by stratum.}
+\label{tab:errors}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Label & Harmful & Missed & Rejected & Correct \\
 \midrule
-Missed error & \tbd{} & \tbd{} & & \\
-Wrong location & \tbd{} & \tbd{} & & \\
-No correct candidate & \tbd{} & \tbd{} & & \\
-Wrong choice & \tbd{} & \tbd{} & & \\
-Over-trusting Whisper & \tbd{} & \tbd{} & & \\
-Injected distractor & \tbd{} & \tbd{} & & \\
-Loop or format failure & \tbd{} & \tbd{} & & \\
+\tbd{failure category 1} & \tbd{} & \tbd{} & & \\
+\tbd{failure category 2} & \tbd{} & \tbd{} & & \\
+\tbd{failure category 3} & \tbd{} & \tbd{} & & \\
+\tbd{failure category 4} & \tbd{} & \tbd{} & & \\
+\tbd{failure category 5} & \tbd{} & \tbd{} & & \\
 Correct & & & & \tbd{} \\
 Rightly rejected & & & \tbd{} & \\
 Wrongly rejected & & \tbd{} & \tbd{} & \\
@@ -375,27 +329,24 @@ Cases & 30 & 30 & 20 & 20 \\
 \end{tabular}
 \end{table}
 
+\textbf{Error analysis (RQ3).}
+To see when and why Agent fails, we sampled 100 cases from its Eval-10 run, at most one per segment: 30 harmful segments (15 with a broken core entity, 15 made worse without one), 30 missed entities (wrong in $h_0$ and in the output), 20 rejected edits (10 per check) and 20 corrected entities.
+An LLM (Claude) pre-labelled each case from the reference, $h_0$, the alternatives, the tool calls and the checks; one of the authors then reviewed every case with its audio and gave the final label (Table~\ref{tab:errors}), using the failure categories of our plan.
+\tbd{Findings after the review: the main failure categories of the harmful and the missed cases, and how often the checks rejected rightly.}
+\tbd{One short example, with the Earnings-21 reference and the system outputs only: Ref.\ ``\ldots''; Baseline-ASR ``\ldots''; Agent ``\ldots''.}
+
 
 
 \section{Conclusion}
 \label{sec:conclusion}
 We built a training-free agent that corrects named-entity errors in CTC transcripts with ASR and knowledge tools inside a deterministic harness.
-(RQ1) It raises strict entity accuracy over the CTC output by 4.2 and 3.3 points on two test sets without raising WER, and it beats tool-free correction by the same 7B model; tool-free correction by a stronger model that reads the whole word list, however, is 16 points better.
-(RQ2) The tools and the output contract matter most: the knowledge tools carry the 5.4-point gain of the tools, and the index-based contract costs 4.4 points; the checks keep harm down at no cost in accuracy; and a fixed tool pipeline beats ReAct by 2.5--2.8 points.
-(RQ3) The agent makes 15\% of the segments worse, mostly outside the entities; \tbd{main E5 failure categories}.
+It raises strict entity accuracy by 4.2 and 3.3 points on two test sets without raising WER and beats tool-free correction by the same 7B model, but tool-free Gemini reading the whole word list is 16 points better (RQ1).
+The tools and the JSON contract matter most, the checks keep harm down, and Agent-Pipeline's fixed tool sequence beats ReAct (RQ2).
+Agent still makes 15\% of the segments worse, mostly outside the entities; \tbd{main error-analysis categories} (RQ3).
+These results rest on tuning with four development calls, one run per test configuration and one annotator's labels; Gemini and Qwen may have seen these public calls in pretraining, and a hosted model may change.
 
-\textbf{Limitations.}
-We tuned the prompts, $\theta$ and $\tau$ on four development calls only (1,011 entities).
-Each test configuration ran once at temperature 0, so run-to-run variation is not measured; with 11 Eval-10 calls the per-system intervals are wide, although the paired tests are much tighter.
-The E5 labels come from one annotator, who reviewed LLM pre-labels case by case.
-B1-F is a hosted model whose behaviour may change over time.
-Earnings calls are public, so Gemini and Qwen may have seen some of these names or calls during pretraining; we cannot check this.
-
-\textbf{Future directions.}
-First, the gap to B1-F suggests putting a stronger LLM inside the same tools and harness.
-Second, free-text output with alignment could replace index-based edits, if checks adapted to its larger edits bring its entity breaks (50 against 25) back down.
-Third, we did not get to several parts of our plan: re-decoding OWSM-CTC with hint words as a text prompt (\texttt{redecode\_with\_hints}), two more flows (plan, act, then verify; a proposer with a critic that must approve each edit), a second domain (LibriSpeech rare words with biasing lists~\cite{le2021,librispeech}), a budget of 16 tool calls, and leaving out one tool at a time.
-Finally, parallel tool calls and batching would cut the agent's latency of 32--63\,s per segment.
+Future work can put a stronger LLM inside the same tools and harness, to test whether it narrows the gap to Baseline-Gemini, and replace index-based edits with free text aligned to the transcript, with checks adapted to larger edits.
+Parts of our plan remain open: re-decoding OWSM-CTC with hint words, plan--act--verify and proposer--critic flows, LibriSpeech rare words with biasing lists~\cite{le2021,librispeech}, a 16-call budget, and single-tool ablations; parallel tool calls and batching would cut the latency of 32--63\,s per segment.
 
 
 
@@ -432,9 +383,6 @@ R.~Ma et al., ``N-best T5: Robust ASR error correction using multiple input hypo
 \bibitem{whisperingllama}
 S.~Radhakrishnan et al., ``Whispering LLaMA: A cross-modal generative error correction framework for speech recognition,'' in \emph{Proc. EMNLP}, 2023.
 
-\bibitem{voicememory}
-C.-H.~H. Yang et al., ``Voice memory for agentic speech recognition,'' arXiv:2607.26410, 2026.
-
 \bibitem{agenticger}
 Y.~Zhu et al., ``Agentic-GER: Terminology recovery in long-form speech using global context,'' arXiv:2609.29428, 2026.
 
@@ -450,8 +398,8 @@ T.~Schick et al., ``Toolformer: Language models can teach themselves to use tool
 \bibitem{rag}
 P.~Lewis et al., ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Proc. NeurIPS}, 2020.
 
-\bibitem{owls}
-W.~Chen et al., ``OWLS: Scaling laws for multilingual speech recognition and translation models,'' arXiv:2502.10373, 2025.
+\bibitem{voicememory}
+C.-H.~H. Yang et al., ``Voice memory for agentic speech recognition,'' arXiv:2607.26410, 2026.
 
 \bibitem{espnet}
 S.~Watanabe et al., ``ESPnet: End-to-end speech processing toolkit,'' in \emph{Proc. Interspeech}, 2018.
@@ -470,9 +418,6 @@ A.~Radford et al., ``Robust speech recognition via large-scale weak supervision,
 
 \bibitem{cpack}
 S.~Xiao et al., ``C-Pack: Packed resources for general Chinese embeddings,'' in \emph{Proc. SIGIR}, 2024.
-
-\bibitem{ami}
-J.~Carletta et al., ``The AMI meeting corpus: A pre-announcement,'' in \emph{Proc. MLMI}, 2005.
 
 \bibitem{gemini}
 Gemini Team, ``Gemini: A family of highly capable multimodal models,'' arXiv:2312.11805, 2023.

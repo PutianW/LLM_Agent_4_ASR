@@ -1,10 +1,12 @@
-"""The report's figures, from results/tables/figures_data.json (analysis/figures_data.py). Static PNG and PDF in
-results/figures/; scores only. Runs in the plot env (analysis/requirements-plot.txt):
+"""The report's figures, from results/tables/figures_data.json (analysis/figures_data.py); scores only. Runs in the plot
+env (analysis/requirements-plot.txt):
   /opt/p10/venvs/plot/bin/python -I analysis/plot_figures.py [screen] [report] [slides]
-  screen (the default): e1_main, ablations_eval10, accuracy_harm_eval10 (PNG and PDF, screen size)
-  report: e1_main_col.pdf, accuracy_worse_col.pdf, sized for one column of the spconf report (86 mm), 7 pt text
-  slides: e1_main_slide, ablations_delta_slide (paired differences from the default agent), accuracy_worse_slide:
-          PNG for a 16:9 slide (13.33 x 7.5 in) placed at about 1:1, 13-16 pt text
+  screen (the default): e1_main, ablations_eval10, accuracy_harm_eval10 (PNG and PDF, screen size) in results/figures/,
+          labelled with the run codes of results/ and steps/ (B0, E2 (a), ...)
+  report: accuracy_worse_col.pdf, sized for one column of the spconf report (86 mm), 7 pt text, in report/figures/
+  slides: e1_main_slide, ablations_delta_slide (paired differences from Agent), accuracy_worse_slide: PNG for a 16:9
+          slide (13.33 x 7.5 in) placed at about 1:1, 13-16 pt text, in report/figures/
+The report and slide figures use the names of report/names.md (Baseline-ASR, Agent-KB, ...).
 Colors follow the dataviz reference palette (light mode): categorical slots 1-3 (blue, orange, aqua), which the palette
 documents as passing every pair of the colorblind and normal-vision checks; text in the primary/secondary ink; a
 recessive grid. Every figure has a table view in results/tables/.
@@ -168,24 +170,27 @@ def accuracy_harm():
 
 
 COL_W = 3.39  # spconf: 178 mm text width, 6 mm column gap -> 86 mm columns
-E1_ORDER = [('b0', 'B0: OWSM-CTC'), ('b1q', 'B1-Q: Qwen, no tools'), ('agent', 'Agent: Qwen + tools'),
-            ('b1f', 'B1-F: Gemini, no tools')]
-SHORT = {'b0': 'B0', 'b1q': 'B1-Q', 'b1f': 'B1-F', 'agent': 'Agent (default)', 'e2a_ctc': '(a) CTC check only',
-         'e2a_full': '(a) full harness', 'e3_none': 'no tools', 'e3_asr': 'ASR tools only',
-         'e3_kb': 'knowledge tools only', 'e4_noev': '− evidence rule', 'e4_noctc': '− CTC check',
-         'e4_none': '− both checks', 'e4_nocontract': '− output contract'}
+PRESENT = ROOT / 'report' / 'figures'  # the report's and the slides' figures
+# report/names.md: the names the report and the slides use for each system (results/ keeps the run codes)
+NAME = {'b0': 'Baseline-ASR', 'b1q': 'Baseline-Qwen', 'b1f': 'Baseline-Gemini', 'agent': 'Agent',
+        'e2a_ctc': 'Agent-Pipeline, CTC check only', 'e2a_full': 'Agent-Pipeline, full harness',
+        'e3_none': 'Agent-NoTools', 'e3_asr': 'Agent-ASR', 'e3_kb': 'Agent-KB', 'e4_noev': 'w/o evidence rule',
+        'e4_noctc': 'w/o CTC check', 'e4_none': 'w/o both checks', 'e4_nocontract': 'w/o JSON contract'}
+POINT_LABEL = {**NAME, 'e2a_ctc': 'Agent-Pipeline\n(CTC check only)', 'e2a_full': 'Agent-Pipeline\n(full harness)'}
+E1_ORDER = [('b0', 'Baseline-ASR (OWSM-CTC)'), ('b1q', 'Baseline-Qwen (no tools)'), ('agent', 'Agent (Qwen + tools)'),
+            ('b1f', 'Baseline-Gemini (no tools)')]
 GROUP = {'b0': 0, 'b1q': 0, 'b1f': 0, 'agent': 1, 'e2a_ctc': 1, 'e2a_full': 1, 'e3_none': 1, 'e3_asr': 1,
          'e3_kb': 1, 'e4_noev': 2, 'e4_noctc': 2, 'e4_none': 2, 'e4_nocontract': 2}
-GROUP_NAMES = ['Baselines', 'Agent, E2 and E3', 'E4: a harness part removed']
-GROUP_COLORS = [INK2, BLUE, AQUA]  # baselines gray, agent family blue, E4 variants aqua; orange = errors only
+GROUP_NAMES = ['Baselines', 'Agent, flow/tool ablations', 'Harness ablation']
+GROUP_COLORS = [INK2, BLUE, AQUA]  # baselines gray, agent family blue, harness variants aqua; orange = errors only
 
 
 def save_as(fig, name, kinds, dpi=200):
-    """Save without timestamps, so that a redraw of unchanged data gives the same files."""
-    OUT.mkdir(parents=True, exist_ok=True)
+    """Save to report/figures/ without timestamps, so that a redraw of unchanged data gives the same files."""
+    PRESENT.mkdir(parents=True, exist_ok=True)
     for kind in kinds:
         meta = {'CreationDate': None} if kind == 'pdf' else {}
-        fig.savefig(OUT / f'{name}.{kind}', dpi=dpi, bbox_inches='tight', pad_inches=0.02, metadata=meta)
+        fig.savefig(PRESENT / f'{name}.{kind}', dpi=dpi, bbox_inches='tight', pad_inches=0.02, metadata=meta)
     plt.close(fig)
 
 
@@ -209,21 +214,8 @@ def e1_dots(ax, ms, lw, value_size, label_fmt):
     ax.tick_params(axis='y', length=0)
 
 
-def report_e1():
-    with plt.rc_context({'font.size': 7, 'axes.labelsize': 7, 'xtick.labelsize': 6.5, 'ytick.labelsize': 7,
-                         'legend.fontsize': 6.5, 'figure.facecolor': 'white', 'axes.facecolor': 'white',
-                         'savefig.facecolor': 'white'}):
-        fig, ax = plt.subplots(figsize=(COL_W, 1.72))
-        e1_dots(ax, 4.2, 1.2, 6, lambda name, n, s: f"{name} ({n['n_calls']} calls)")
-        ax.set_xlim(58, 94)
-        ax.set_xlabel('Core-entity accuracy (%) with 95% interval')
-        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 0.98), ncol=2, handletextpad=0.3, borderaxespad=0.1,
-                  columnspacing=1.2)
-        save_as(fig, 'e1_main_col', ['pdf'])
-
-
 def accuracy_worse_broken(name, kinds, size, fs, ms, off, ratio, white):
-    """Accuracy against segments made worse on Eval-10, with a broken y axis so that B1-F fits."""
+    """Accuracy against segments made worse on Eval-10, with a broken y axis so that Baseline-Gemini fits."""
     sy = systems('eval10')
     face = {'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white'} if white else {}
     with plt.rc_context({'font.size': fs, 'axes.labelsize': fs, 'xtick.labelsize': fs - 0.5,
@@ -236,9 +228,9 @@ def accuracy_worse_broken(name, kinds, size, fs, ms, off, ratio, white):
                 ax.plot([x], [y], marker='o', markersize=ms, color=GROUP_COLORS[GROUP[key]], markeredgecolor='white',
                         markeredgewidth=0.7 * ms / 4.2, linestyle='none', zorder=3)
                 dx, dy = off[key]
-                ax.annotate(SHORT[key], (x, y), xytext=(dx, dy), textcoords='offset points', fontsize=fs - 0.8,
+                ax.annotate(POINT_LABEL[key], (x, y), xytext=(dx, dy), textcoords='offset points', fontsize=fs - 0.8,
                             color=INK, va='center', ha='left' if dx > 0 else 'right' if dx < 0 else 'center',
-                            clip_on=True)
+                            clip_on=True, linespacing=0.95)
             ax.grid(color=GRID, linewidth=0.6 * ms / 4.2)
             ax.set_axisbelow(True)
         top.set_ylim(85.8, 89.2)
@@ -263,7 +255,7 @@ def report_accuracy_worse():
     off = {'b0': (4, -5), 'b1q': (0, -7), 'b1f': (5, 0), 'agent': (-4, -4), 'e2a_ctc': (4, 3), 'e2a_full': (-4, 3),
            'e3_none': (4, 0), 'e3_asr': (-4, 0), 'e3_kb': (-4, 4), 'e4_noev': (4, 4), 'e4_noctc': (4, -4),
            'e4_none': (-3, -6), 'e4_nocontract': (4, 0)}
-    accuracy_worse_broken('accuracy_worse_col', ['pdf'], (COL_W, 2.55), 7, 4.2, off, 5.4, True)
+    accuracy_worse_broken('accuracy_worse_col', ['pdf'], (COL_W, 2.4), 7, 4.2, off, 5.4, True)
 
 
 def slide_e1():
@@ -279,32 +271,34 @@ def slide_e1():
 
 
 def slide_ablations_delta():
-    """E2-E4 on Eval-10 as paired differences from the default agent, with 95% paired bootstrap intervals over the
-    11 calls (results/tables/significance_eval10.json, analysis/stats.py). Gray: the interval includes 0."""
+    """The flow, tool and harness ablations on Eval-10 as paired differences from Agent, with 95% paired bootstrap
+    intervals over the 11 calls (results/tables/significance_eval10.json, analysis/stats.py, whose keys are the run
+    codes). Gray: the interval includes 0."""
     pairs = json.loads((ROOT / 'results' / 'tables' / 'significance_eval10.json').read_text())['pairs']
     vs_agent = {p['b']: p for p in pairs if p['a'] == 'Agent'}
     b0 = next(p for p in pairs if p['a'] == 'B0' and p['b'] == 'Agent')
-    rows = [('E2: (a) fixed, CTC check only', 'E2 (a) CTC only'), ('E2: (a) fixed, full harness', 'E2 (a) full harness'),
-            ('E3: no tools', 'E3 none'), ('E3: ASR tools only', 'E3 ASR'), ('E3: knowledge tools only', 'E3 knowledge'),
-            ('E4: − evidence rule', 'E4 no evidence rule'), ('E4: − CTC check', 'E4 no CTC check'),
-            ('E4: − both checks', 'E4 no checks'), ('E4: − output contract', 'E4 no contract')]
+    rows = [(NAME['e2a_ctc'], 'E2 (a) CTC only'), (NAME['e2a_full'], 'E2 (a) full harness'),
+            (NAME['e3_none'], 'E3 none'), (NAME['e3_asr'], 'E3 ASR'), (NAME['e3_kb'], 'E3 knowledge'),
+            (NAME['e4_noev'], 'E4 no evidence rule'), (NAME['e4_noctc'], 'E4 no CTC check'),
+            (NAME['e4_none'], 'E4 no checks'), (NAME['e4_nocontract'], 'E4 no contract')]
+    groups = [('Flow', 0, 1), ('Tools', 2, 4), ('Harness', 5, 8)]  # first and last row of each group
     muted = '#a8a7a2'
     with plt.rc_context({'font.size': 14, 'axes.labelsize': 14, 'xtick.labelsize': 13, 'ytick.labelsize': 14,
                          'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white'}):
-        fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.6), sharey=True, gridspec_kw={'width_ratios': [1.3, 1]})
+        fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.6), sharey=True, gridspec_kw={'width_ratios': [1.2, 1]})
         ys = list(range(len(rows)))[::-1]
-        panels = ((axes[0], 'd_acc', 'd_acc_ci', -100 * b0['d_acc'], 1, 'Core-entity accuracy vs. default (points)'),
-                  (axes[1], 'd_wer', 'd_wer_ci', -100 * b0['d_wer'], 2, 'WER vs. default (points), lower is better'))
+        panels = ((axes[0], 'd_acc', 'd_acc_ci', -100 * b0['d_acc'], 1, 'Accuracy minus Agent (points)'),
+                  (axes[1], 'd_wer', 'd_wer_ci', -100 * b0['d_wer'], 2, 'WER minus Agent (points)'))
         for ax, key, ci_key, b0_x, digits, xlabel in panels:
-            for y in (len(rows) - 2.5, len(rows) - 5.5):  # between the E2, E3 and E4 rows
+            for y in (len(rows) - 2.5, len(rows) - 5.5):  # between the flow, tool and harness rows
                 ax.axhline(y, color=GRID, linewidth=1.0, zorder=0)
             ax.axvline(0, color=INK, linewidth=1.4, zorder=1)
             ax.axvline(b0_x, color=INK2, linewidth=1.3, linestyle=(0, (3, 3)), zorder=1)
             top = len(rows) - 0.45
             b0_left = b0_x < 0  # the label of the line further left goes on its left side
-            ax.annotate('B0', (b0_x, top), xytext=(-4 if b0_left else 4, 0), textcoords='offset points', fontsize=13,
-                        color=INK2, va='center', ha='right' if b0_left else 'left')
-            ax.annotate('default', (0, top), xytext=(4 if b0_left else -4, 0), textcoords='offset points',
+            ax.annotate('Baseline-ASR', (b0_x, top), xytext=(-4 if b0_left else 4, 0), textcoords='offset points',
+                        fontsize=13, color=INK2, va='center', ha='right' if b0_left else 'left')
+            ax.annotate('Agent', (0, top), xytext=(4 if b0_left else -4, 0), textcoords='offset points',
                         fontsize=13, color=INK, va='center', ha='left' if b0_left else 'right')
             for y, (_, name) in zip(ys, rows):
                 pr = vs_agent[name]
@@ -319,7 +313,8 @@ def slide_ablations_delta():
                 neg = text.startswith('-')  # negative values are labelled on the left, away from the zero line
                 ax.annotate(text.replace('-', '−'), (lo if neg else hi, y), xytext=(-5 if neg else 5, 0),
                             textcoords='offset points', va='center', ha='right' if neg else 'left', fontsize=13,
-                            color=INK2)
+                            color=INK2, zorder=4,  # a white box keeps the reference lines from crossing the value
+                            bbox={'boxstyle': 'square,pad=0.08', 'facecolor': 'white', 'edgecolor': 'none'})
             ax.set_xlabel(xlabel)
             ax.grid(axis='x', color=GRID, linewidth=0.8)
             ax.set_axisbelow(True)
@@ -329,6 +324,9 @@ def slide_ablations_delta():
         axes[0].set_yticks(ys)
         axes[0].set_yticklabels([lab for lab, _ in rows])
         axes[0].set_ylim(-0.6, len(rows) - 0.1)
+        for name, first, last in groups:  # group names to the right of the WER panel
+            axes[1].annotate(name, (1.02, (ys[first] + ys[last]) / 2), xycoords=('axes fraction', 'data'),
+                             va='center', ha='left', fontsize=14, fontweight='bold', color=INK2)
         fig.tight_layout(w_pad=1.5)
         save_as(fig, 'ablations_delta_slide', ['png'])
 
@@ -347,10 +345,9 @@ if __name__ == '__main__':
         ablations()
         accuracy_harm()
     if 'report' in targets:
-        report_e1()
         report_accuracy_worse()
     if 'slides' in targets:
         slide_e1()
         slide_ablations_delta()
         slide_accuracy_worse()
-    print('figures:', sorted(p.name for p in OUT.iterdir()))
+    print('figures:', sorted(p.name for p in (OUT if targets == ['screen'] else PRESENT).iterdir()))
