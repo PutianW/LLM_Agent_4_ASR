@@ -48,7 +48,7 @@ Development runs behind the report's development numbers:
 | flow ablation | E2: Agent-Pipeline, code (a), against Agent's ReAct flow, code (b) |
 | tool ablation | E3 |
 | harness ablation | E4 |
-| error analysis | E5 (`analysis/e5_sample.py`, `analysis/e5_review.py`, `analysis/e5_results.py`) |
+| error analysis | replaces E5, which was not done: counted automatically from Agent's Eval-10 logs (`analysis/auto_errors.py`, `results/tables/auto_errors_eval10.json`). The E5 scripts (`analysis/e5_sample.py`, `analysis/e5_review.py`, `analysis/e5_results.py`) are no longer used. |
 
 ## Terms
 
@@ -60,7 +60,8 @@ Development runs behind the report's development numbers:
 
 ## Where the names are set
 
-- `analysis/report_tables.py` (`MAIN`, the rows of `ablation_table`) writes `report/tables/{main,ablations,data}.tex`.
+- `analysis/report_tables.py` (`MAIN`, the rows of `ablation_table` and `errors_table`) writes
+  `report/tables/{main,ablations,data,errors}.tex`.
 - `analysis/plot_figures.py` (`NAME`, `POINT_LABEL`, `E1_ORDER`, `GROUP_NAMES`) draws the report and slide figures into
   `report/figures/`. Its screen figures in `results/figures/` keep the codes, as recorded in the steps. The older
   report and slide versions there (`*_col.pdf`, `*_slide.png`, from `ed5ac92`) are no longer used.

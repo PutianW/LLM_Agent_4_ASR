@@ -117,7 +117,7 @@ audio ──► OWSM-CTC v4 1B ──► h0 (greedy), 5-best, word times and con
 | E2 | Agentic flow | (a) Fixed pipeline: for the 3 lowest-confidence spans, run `lookup_terms`, `search_docs` (span text) and `listen_span` (hints: top-5 lookups); once per segment, run `listen_full` and, if it is built, `redecode_with_hints` (hints: top-10 lookups); then one LLM decision, verified only by the harness's CTC check. (b) ReAct: the agent picks tools step by step (default). (c) Plan → act → verify. (d) Proposer + critic: a second LLM pass must approve each edit. | B |
 | E3 | Tools | No tools (agent prompt and full harness, zero tools); ASR tools only; knowledge tools only; both (default); plus leaving out one tool at a time | A |
 | E4 | Harness | Remove one piece at a time: the output contract (the agent then returns a full sentence, aligned to h0 with `edit_eval.lev_align`), the evidence rule, the CTC check. Also tool budget 8 (default) vs 16. | B |
-| E5 | Error analysis | Hand-label at least 50 edits and abstentions (100 if time): missed error, wrong location, no correct candidate, wrong choice, over-trusting Whisper, injected distractor, loop or format failure | A+B |
+| E5 | Error analysis | Not done: not enough time. Replaced by an automatic harm analysis of the default agent's Eval-10 logs, with deterministic rules and no hand labels (`analysis/auto_errors.py`, `results/tables/auto_errors_eval10.json`). The plan was to hand-label at least 50 edits and abstentions (100 if time): missed error, wrong location, no correct candidate, wrong choice, over-trusting Whisper, injected distractor, loop or format failure | A+B |
 
 ## Metrics
 
@@ -141,7 +141,7 @@ The project is due on **2026-11-30 (Mon)**. Status on 2026-11-24: only the plann
 | Wed 11-25 | Tools `listen_full`, `listen_span`, `verify`, `lookup_terms` and `search_docs`; agent v0 (ReAct + harness), B1-Q and B1-F on dev |
 | Thu 11-26 | θ, τ and the prompt tuned on dev; on dev, E2 (a) vs (b), E3 tool groups, and E4 without the evidence rule and without the CTC check; configurations frozen with `git tag freeze-v1` |
 | Fri 11-27 | Unattended test runs on Eval-10 (E1–E4), finishing overnight if needed |
-| Sat 11-28 | Statistics, tables, figures; error analysis (E5) on at least 50 cases (100 if time) |
+| Sat 11-28 | Statistics, tables, figures; error analysis (E5 was not done; an automatic harm analysis replaces it, see Experiments) |
 | Sun 11-29 | Report and poster |
 | Mon 11-30 | Final check and submission |
 
@@ -153,7 +153,7 @@ The project is due on **2026-11-30 (Mon)**. Status on 2026-11-24: only the plann
 - leaving out one tool at a time;
 - tool budget 16.
 
-**Never cut:** E1 on Eval-10, E2 (a) vs (b), E3's tool groups, E4's evidence rule and CTC check, and E5.
+**Never cut:** E1 on Eval-10, E2 (a) vs (b), E3's tool groups, and E4's evidence rule and CTC check.
 
 ## Who does what
 

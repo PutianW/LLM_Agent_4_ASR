@@ -4,7 +4,8 @@ env (analysis/requirements-plot.txt):
   screen (the default): e1_main, ablations_eval10, accuracy_harm_eval10 (PNG and PDF, screen size) in results/figures/,
           labelled with the run codes of results/ and steps/ (B0, E2 (a), ...)
   report: accuracy_worse_col.pdf, sized for one column of the spconf report (86 mm), 7 pt text, in report/figures/
-  slides: e1_main_slide, ablations_delta_slide (paired differences from Agent), accuracy_worse_slide: PNG for a 16:9
+  slides: e1_main_slide, ablations_delta_slide (paired differences from Agent), accuracy_worse_slide, harm_sources_slide
+          (Agent's kept edits by the origin of their words, results/tables/auto_errors_eval10.json): PNG for a 16:9
           slide (13.33 x 7.5 in) placed at about 1:1, 13-16 pt text, in report/figures/
 The report and slide figures use the names of report/names.md (Baseline-ASR, Agent-KB, ...).
 Colors follow the dataviz reference palette (light mode): categorical slots 1-3 (blue, orange, aqua), which the palette
@@ -255,7 +256,7 @@ def report_accuracy_worse():
     off = {'b0': (4, -5), 'b1q': (0, -7), 'b1f': (5, 0), 'agent': (-4, -4), 'e2a_ctc': (4, 3), 'e2a_full': (-4, 3),
            'e3_none': (4, 0), 'e3_asr': (-4, 0), 'e3_kb': (-4, 4), 'e4_noev': (4, 4), 'e4_noctc': (4, -4),
            'e4_none': (-3, -6), 'e4_nocontract': (4, 0)}
-    accuracy_worse_broken('accuracy_worse_col', ['pdf'], (COL_W, 2.4), 7, 4.2, off, 5.4, True)
+    accuracy_worse_broken('accuracy_worse_col', ['pdf'], (COL_W, 2.15), 7, 4.2, off, 5.4, True)
 
 
 def slide_e1():
@@ -338,6 +339,49 @@ def slide_accuracy_worse():
     accuracy_worse_broken('accuracy_worse_slide', ['png'], (8.4, 5.6), 14, 10.5, off, 5.0, True)
 
 
+def slide_harm_sources():
+    """Agent's kept edits on Eval-10 by the origin of the words they bring in: the shares that are helpful, neutral and
+    harmful, each edit applied alone to h0 (analysis/auto_errors.py; counted from the logs, no manual labels)."""
+    r = json.loads((ROOT / 'results' / 'tables' / 'auto_errors_eval10.json').read_text())
+    rows_data = r['kept']['by_origin_row']
+    kinds = [('helpful', 'Helpful', BLUE, 'white'), ('neutral', 'Neutral', '#c9c8c3', INK),
+             ('harmful', 'Harmful', ORANGE, 'white')]
+    rows = [('new words in two or more groups', 'New words in 2+ groups'),
+            ('new words in Whisper only', 'New words in Whisper only'),
+            ('new words in 5-best only', 'New words in 5-best only'),
+            ('new words in word list only', 'New words in word list only'),
+            ('only words of h0', 'Only words of h0'), ('deletes only', 'Delete words only')]
+    if any(rows_data['other'].values()):
+        rows.append(('other', 'Other'))
+    with plt.rc_context({'font.size': 15, 'xtick.labelsize': 14, 'ytick.labelsize': 15, 'legend.fontsize': 15,
+                         'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white'}):
+        fig, ax = plt.subplots(figsize=(7.6, 4.3))
+        for y, (key, _) in zip(range(len(rows))[::-1], rows):
+            counts = [rows_data[key][k] for k, *_ in kinds]
+            total, left = sum(counts), 0.0
+            for (_, label, color, ink), c in zip(kinds, counts):
+                w = 100 * c / total
+                ax.barh(y, w, left=left, height=0.62, color=color, edgecolor='white', linewidth=2,
+                        label=label if y == len(rows) - 1 else None)
+                if label != 'Neutral' and w >= 9:
+                    ax.annotate(f'{w:.0f}%', (left + w / 2, y), ha='center', va='center', fontsize=14,
+                                fontweight='bold', color=ink)
+                left += w
+            ax.annotate(f'n = {total:,}', (100, y), xytext=(8, 0), textcoords='offset points', va='center',
+                        ha='left', fontsize=13, color=INK2)
+        ax.set_yticks(range(len(rows)))
+        ax.set_yticklabels([lab for _, lab in reversed(rows)])
+        ax.set_xlim(0, 100)
+        ax.set_xticks([0, 25, 50, 75, 100])
+        ax.set_xticklabels(['0', '25', '50', '75', '100%'])
+        ax.tick_params(axis='y', length=0)
+        ax.spines['left'].set_visible(False)
+        ax.set_xlabel('Share of the kept edits')
+        ax.legend(loc='lower left', bbox_to_anchor=(0.0, 1.0), ncol=3, handletextpad=0.4, borderaxespad=0.2,
+                  columnspacing=1.4, frameon=False)
+        save_as(fig, 'harm_sources_slide', ['png'])
+
+
 if __name__ == '__main__':
     targets = sys.argv[1:] or ['screen']
     if 'screen' in targets:
@@ -350,4 +394,5 @@ if __name__ == '__main__':
         slide_e1()
         slide_ablations_delta()
         slide_accuracy_worse()
+        slide_harm_sources()
     print('figures:', sorted(p.name for p in (OUT if targets == ['screen'] else PRESENT).iterdir()))

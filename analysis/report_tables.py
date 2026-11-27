@@ -1,8 +1,9 @@
 """The report's LaTeX tables, generated from the committed result files so that no number is copied by hand.
 
 Reads results/tables/figures_data.json (analysis/figures_data.py), results/tables/significance_{eval10,testB}.json
-(analysis/stats.py --out) and the manifests (data/earnings21/<split>.jsonl, for calls, hours, segments and entities).
-Writes report/tables/{data,main,ablations}.tex, which report/report.tex \\input-s. Scores and counts only, no text.
+(analysis/stats.py --out), results/tables/auto_errors_eval10.json (analysis/auto_errors.py) and the manifests
+(data/earnings21/<split>.jsonl, for calls, hours, segments and entities).
+Writes report/tables/{data,main,ablations,errors}.tex, which report/report.tex \\input-s. Scores and counts only, no text.
 The report names systems and experiments as in report/names.md (Baseline-ASR, Agent-KB, ...); the result files keep
 the run codes (B0, E3 knowledge, ...), which stay the keys used here.
 Usage: /opt/p10/venvs/llm/bin/python -I analysis/report_tables.py
@@ -153,9 +154,38 @@ def ablation_table():
             f'\\midrule\n{body}\n\\bottomrule\n\\end{{tabular}}\n')
 
 
+def errors_table():
+    """The automatic error analysis of Agent on Eval-10 (analysis/auto_errors.py): its kept edits by the origin of the
+    words they bring in and by effect (each edit applied alone to h0), then the rejected edits by failed check."""
+    r = json.loads((TABLES / 'auto_errors_eval10.json').read_text())
+    if r['checks']['problems']:
+        raise SystemExit(f"auto_errors_eval10.json: checks failed: {r['checks']['problems']}")
+    kinds = ('harmful', 'helpful', 'neutral')
+    labels = {'deletes only': 'Kept: delete words only', 'only words of h0': '\\quad only words of $h_0$',
+              'new words in Whisper only': '\\quad new words in Whisper only',
+              'new words in 5-best only': '\\quad new words in 5-best only',
+              'new words in word list only': '\\quad new words in word list only',
+              'new words in two or more groups': '\\quad new words in 2+ groups', 'other': '\\quad other'}
+    rows = [(labels[k], [v[x] for x in kinds]) for k, v in r['kept']['by_origin_row'].items()
+            if k != 'other' or any(v.values())]
+    total = [r['kept']['by_effect'][x] for x in kinds]
+    if [sum(v[i] for _, v in rows) for i in range(3)] != total:
+        raise SystemExit('auto_errors_eval10.json: the origin rows do not add up to the kept edits')
+    rows.append(None)
+    for k, label in (('evidence rule only', 'Rejected: evidence rule only'), ('CTC check only', '\\quad CTC check only'),
+                     ('both checks', '\\quad both checks')):
+        rows.append((label, [r['rejected'][k][x] for x in kinds]))
+    lines = ['\\midrule' if row is None else f"{row[0]} & {' & '.join(n(v) for v in row[1])} \\\\" for row in rows]
+    body = '\n'.join(lines)
+    return (HEADER + '\\begin{tabular}{@{}lrrr@{}}\n\\toprule\n'
+            "Agent's edits & Harmful & Helpful & Neutral \\\\\n\\midrule\n"
+            f'{body}\n\\bottomrule\n\\end{{tabular}}\n')
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, fn in (('data', data_table), ('main', main_table), ('ablations', ablation_table)):
+    for name, fn in (('data', data_table), ('main', main_table), ('ablations', ablation_table),
+                     ('errors', errors_table)):
         (OUT / f'{name}.tex').write_text(fn(), encoding='utf-8')
     print('tables:', sorted(p.name for p in OUT.iterdir()))
     return 0

@@ -3,7 +3,7 @@
 All text is in editable text boxes or native tables, the system diagram is native shapes, and the plots are the PNGs in
 report/figures/ (analysis/plot_figures.py slides). Each slide's speaker notes hold its talking points and its time.
 Numbers come from results/tables/ and steps/ (see report/report.tex). Systems and experiments are named as in
-report/names.md. Placeholders in red wait for the error-analysis review.
+report/names.md.
 Runs in the plot env: /opt/p10/venvs/plot/bin/python -I report/make_slides.py
 """
 import datetime
@@ -22,7 +22,7 @@ FIG = ROOT / 'report' / 'figures'
 OUT = ROOT / 'report' / 'slides.pptx'
 FONT = 'Calibri'
 INK, INK2, MUTED = '0B0B0B', '52514E', '8A8984'
-BLUE, ORANGE, AQUA, RED = '2A78D6', 'EB6834', '1BAF7A', 'C62828'
+BLUE, ORANGE, AQUA = '2A78D6', 'EB6834', '1BAF7A'
 LIGHT_BLUE, LIGHT_GRAY, LINE = 'EEF4FD', 'F3F2EE', 'D8D7D2'
 W, H = 13.333, 7.5
 N_SLIDES = 9
@@ -347,7 +347,8 @@ def slide_setup(prs):
         P(fmt('Harness ablation: ', size=15, bold=True), fmt('Agent w/o evidence rule, w/o CTC check, w/o both '
                                                              'checks, w/o JSON contract', size=15), bullet=True,
           after=3),
-        P(fmt('Error analysis: ', size=15, bold=True), fmt('100 cases of Agent', size=15), bullet=True),
+        P(fmt('Error analysis: ', size=15, bold=True), fmt('counted automatically from Agent\'s logs', size=15),
+          bullet=True),
     ])
     footer(s, 4)
     notes(s, 40, [
@@ -355,7 +356,8 @@ def slide_setup(prs):
         'Split by call: 4 dev calls for all tuning, then Eval-10 and the 29 other calls (Test-B) as test sets.',
         'Baselines: Baseline-ASR is the CTC output; Baseline-Qwen and Baseline-Gemini are LLMs that read the same '
         'prompt without tools: our Qwen and Gemini 3.8 Flash.',
-        'Experiments: the main comparison; flow, tool and harness ablations of Agent; an error analysis.',
+        'Experiments: the main comparison; flow, tool and harness ablations of Agent; an error analysis counted '
+        'automatically from Agent\'s logs.',
         'We froze everything with a git tag before testing, and ran each test configuration once.',
         'The metric is strict: an entity counts only if every word is right.',
     ])
@@ -436,7 +438,7 @@ def slide_harm(prs):
         P(fmt(f'Whole project: L40S instance 25.7{nb}h ($57.5), Gemini{nb}$21.96', size=16), bullet=True),
     ])
     footer(s, 7)
-    notes(s, 50, [
+    notes(s, 40, [
         'Up and to the left is better: more entities right, fewer segments made worse.',
         'Agent makes 283 of 1,849 segments worse; among the segments it changes, 43% get worse. Baseline-Qwen is '
         'worse (62%), Baseline-Gemini much better (7.5%).',
@@ -447,28 +449,42 @@ def slide_harm(prs):
     ])
 
 
-def slide_e5(prs):
+def slide_why_worse(prs):
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    set_title(s, 'Error analysis: why Agent fails')
-    text_box(s, 0.6, 1.4, 6.6, 5.4, [P(fmt('[Figure: final labels by stratum, drawn after the review]',
-                                           size=18, color=RED), align=PP_ALIGN.CENTER)],
-             fill=LIGHT_GRAY, anchor=MSO_ANCHOR.MIDDLE)
-    text_box(s, 7.6, 1.4, 5.15, 5.4, [
-        P(fmt('Sample', size=19, bold=True), after=4),
-        P(fmt('100 cases from Agent\'s Eval-10 run: 30 harmful, 30 missed, 20 rejected, 20 corrected',
-              size=16), bullet=True, after=3),
-        P(fmt('Pre-labelled by an LLM (Claude), then every case reviewed with its audio and labelled by one author',
-              size=16),
-          bullet=True, after=3),
-        P(fmt('Categories: missed error, wrong location, no correct candidate, wrong choice, over-trusting '
-              'Whisper, injected distractor, loop or format failure', size=16), bullet=True, after=12),
-        P(fmt('Findings', size=19, bold=True), after=4),
-        P(fmt('[Main failure categories, after the review]', size=16, color=RED), bullet=True, after=3),
-        P(fmt('[One short example]', size=16, color=RED), bullet=True),
+    set_title(s, 'When and why Agent makes a transcript worse')
+    picture(s, 'harm_sources_slide.png', 0.45, 1.3, w=7.6)
+    text_box(s, 0.6, 5.0, 7.4, 0.6, [P(fmt('Agent\'s 1,113 kept edits on Eval-10, by where the words they bring in '
+                                            'appear; each edit applied alone to h0. Counted automatically from the '
+                                            'logs, no manual labels.', size=13, color=INK2))])
+    callout(s, 0.6, 5.7, 7.4, 1.05, 'Risky: deleting, reusing h0\'s words, 5-best or word list alone',
+            '42–55% harmful when an edit deletes, uses only h0\'s words, or takes a new word only from the 5-best '
+            'or the word list; 18–22% when Whisper or 2+ groups have it', color=ORANGE, size=14)
+    nb = '\u00a0'
+    text_box(s, 8.35, 1.3, 4.45, 5.65, [
+        P(fmt('358 harmful kept edits', size=19, bold=True), after=4),
+        P(fmt(f'Add 379 word errors, only 27 inside{nb}entities', size=16), bullet=True, after=3),
+        P(fmt(f'26 only delete words; only 4 rest on Whisper{nb}alone', size=16), bullet=True, after=3),
+        P(fmt(f'51 leave a word twice in a{nb}row', size=16), bullet=True, after=12),
+        P(fmt('Checks', size=19, bold=True), after=4),
+        P(fmt(f'Reject 917 edits: 685 harmful, 67 helpful (23{nb}exact)', size=16), bullet=True, after=12),
+        P(fmt('652 entities left wrong', size=19, bold=True), after=4),
+        P(fmt(f'55%: no evidence adds the correct{nb}form', size=16), bullet=True, after=3),
+        P(fmt(f'40%: in the evidence (mostly Whisper), but no edit fixes{nb}them', size=16), bullet=True, after=3),
+        P(fmt(f'6%: a fixing edit rejected (14 net{nb}gains)', size=16), bullet=True),
     ])
     footer(s, 8)
-    notes(s, 45, ['[To be written after the error-analysis review: the sample, the main failure categories with '
-                  'counts, and one example.]'])
+    notes(s, 55, [
+        'We did not label errors by hand: a script counts them from Agent\'s logs with fixed rules. Each edit is '
+        'applied alone to h0 and scored against the reference.',
+        'The bars sort the kept edits by where the words they bring in appear. Edits whose new words Whisper or two '
+        'or more evidence groups contain are mostly helpful; edits that only delete, only reuse h0\'s own words, or '
+        'take a new word only from the 5-best or only from the word list are harmful 42 to 55% of the time.',
+        'Deleting what Whisper leaves out is rare: 26 harmful edits only delete words, 4 of them backed by Whisper '
+        'alone. 51 leave a word twice in a row.',
+        'The checks reject 917 edits, three quarters of them harmful and 67 helpful.',
+        'Of the 652 entities that stay wrong, for 55% no evidence adds the correct form to what h0 has; 40% have it, mostly in a '
+        'Whisper transcript, but no proposed edit fixes them; 6% had a fixing edit rejected.',
+    ])
 
 
 def slide_conclusion(prs):
@@ -484,8 +500,9 @@ def slide_conclusion(prs):
                                                 'points; Agent-Pipeline beats ReAct by 2.5–2.8', size=19),
           bullet=True,
           after=12),
-        P(fmt('RQ3: ', size=19, bold=True), fmt('15–16% of segments made worse, mostly outside entities; ', size=19),
-          fmt('[error-analysis categories]', size=19, color=RED), bullet=True),
+        P(fmt('RQ3: ', size=19, bold=True), fmt('15–16% of segments made worse, mostly outside entities; on '
+                                                'Eval-10, 71% of harmful edits bring in no new word or one only from '
+                                                'the 5-best or the word list', size=19), bullet=True),
     ])
     text_box(s, 7.0, 1.4, 5.75, 5.5, [
         P(fmt('Future directions', size=22, bold=True, color=AQUA), after=10),
@@ -494,6 +511,7 @@ def slide_conclusion(prs):
           bullet=True, after=12),
         P(fmt('Planned but not done: re-decoding with hint words, plan-act-verify and proposer-critic flows, '
               'LibriSpeech, a budget of 16 tool calls, leaving out one tool at a time', size=19), bullet=True, after=12),
+        P(fmt('A manual error analysis with the audio', size=19), bullet=True, after=12),
         P(fmt('Faster agent: parallel tool calls and batching', size=19), bullet=True),
     ])
     footer(s, 9)
@@ -502,9 +520,11 @@ def slide_conclusion(prs):
         'tools, wins.',
         'RQ2: the tools help accuracy most, mostly the knowledge tools; the harness is as big a lever '
         'in both directions (checks against harm, the JSON contract against accuracy); Agent-Pipeline beats ReAct.',
-        'RQ3: Agent still hurts 15–16% of segments, mostly words outside the entities [error-analysis summary].',
-        'Next: put a stronger model in the same harness, make free-text output the default, and run the parts of '
-        'our plan we did not reach.',
+        'RQ3: Agent still hurts 15–16% of segments, mostly words outside the entities. On Eval-10, most harmful edits '
+        'delete words, reuse words of h0, or take a new word that only the 5-best or only the word list has; and for '
+        'more than half of the entities it misses, no evidence has the correct form.',
+        'Next: put a stronger model in the same harness, make free-text output the default, analyse errors by hand '
+        'with the audio, and run the parts of our plan we did not reach.',
         'Thank you; happy to take questions.',
     ])
 
@@ -514,7 +534,7 @@ def main():
     prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)  # PowerPoint's 16:9 widescreen, 13.333 x 7.5 in
     prs.part._element.sldSz.attrib.pop('type', None)  # the default template marks its size as 4:3
     for build in (slide_title, slide_problem, slide_system, slide_setup, slide_e1, slide_ablations, slide_harm,
-                  slide_e5, slide_conclusion):
+                  slide_why_worse, slide_conclusion):
         build(prs)
     cp = prs.core_properties
     cp.title = 'Audio- and Knowledge-Grounded LLM Agents for Named-Entity Error Correction in ASR'
