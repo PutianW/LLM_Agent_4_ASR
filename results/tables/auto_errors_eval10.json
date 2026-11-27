@@ -1,0 +1,399 @@
+{
+ "run": "20261125-0341_agent_eval10_agent_v3",
+ "split": "eval10",
+ "code": "b7394ca",
+ "config": {
+  "tau": -15.0,
+  "theta": 0.5
+ },
+ "rules": "analysis/auto_errors.py (module docstring); each edit applied alone to h0; no hand labels",
+ "checks": {
+  "problems": {}
+ },
+ "totals": {
+  "entities": 2351,
+  "h0_correct": 1575,
+  "final_correct": 1674,
+  "fixed": 124,
+  "broken": 25,
+  "worse_segments": 283,
+  "segments_with_harmful_kept_edit": 328,
+  "worse_segments_without_harmful_edit": 1
+ },
+ "proposed": {
+  "edits": 2030,
+  "kept": 1113,
+  "rejected": 917,
+  "rejected_by": {
+   "evidence rule only": 310,
+   "CTC check only": 287,
+   "both checks": 320
+  }
+ },
+ "kept": {
+  "by_effect": {
+   "harmful": 358,
+   "helpful": 450,
+   "neutral": 305
+  },
+  "by_origin": {
+   "deletes only": {
+    "harmful": 26,
+    "helpful": 15,
+    "neutral": 6
+   },
+   "no new word": {
+    "harmful": 7,
+    "helpful": 10,
+    "neutral": 37
+   },
+   "reuses h0 words": {
+    "harmful": 98,
+    "helpful": 53,
+    "neutral": 35
+   },
+   "new words in Whisper": {
+    "harmful": 35,
+    "helpful": 65,
+    "neutral": 60
+   },
+   "new words in 5-best": {
+    "harmful": 78,
+    "helpful": 41,
+    "neutral": 66
+   },
+   "new words in lookup_terms": {
+    "harmful": 44,
+    "helpful": 22,
+    "neutral": 27
+   },
+   "new words in search_docs": {
+    "harmful": 0,
+    "helpful": 0,
+    "neutral": 0
+   },
+   "new words in redecode": {
+    "harmful": 0,
+    "helpful": 0,
+    "neutral": 0
+   },
+   "new words in several": {
+    "harmful": 70,
+    "helpful": 243,
+    "neutral": 74
+   },
+   "new words in combined": {
+    "harmful": 0,
+    "helpful": 1,
+    "neutral": 0
+   },
+   "new words in none": {
+    "harmful": 0,
+    "helpful": 0,
+    "neutral": 0
+   }
+  },
+  "by_origin_row": {
+   "deletes only": {
+    "harmful": 26,
+    "helpful": 15,
+    "neutral": 6
+   },
+   "only words of h0": {
+    "harmful": 105,
+    "helpful": 63,
+    "neutral": 72
+   },
+   "new words in Whisper only": {
+    "harmful": 35,
+    "helpful": 65,
+    "neutral": 60
+   },
+   "new words in 5-best only": {
+    "harmful": 78,
+    "helpful": 41,
+    "neutral": 66
+   },
+   "new words in word list only": {
+    "harmful": 44,
+    "helpful": 22,
+    "neutral": 27
+   },
+   "new words in two or more groups": {
+    "harmful": 70,
+    "helpful": 244,
+    "neutral": 74
+   },
+   "other": {
+    "harmful": 0,
+    "helpful": 0,
+    "neutral": 0
+   }
+  },
+  "harmful_in_worse_segments": 312,
+  "harmful": {
+   "edits": 358,
+   "word_errors_added": 379,
+   "entity_errors_added": 27,
+   "raises_entity_errors": 25,
+   "breaks_entity": 23,
+   "fixes_entity": 0,
+   "exact": 0,
+   "origin": {
+    "deletes only": 26,
+    "no new word": 7,
+    "reuses h0 words": 98,
+    "new words in Whisper": 35,
+    "new words in 5-best": 78,
+    "new words in lookup_terms": 44,
+    "new words in search_docs": 0,
+    "new words in redecode": 0,
+    "new words in several": 70,
+    "new words in combined": 0,
+    "new words in none": 0
+   },
+   "deletes_only_repetition": 3,
+   "deletes_only_supported_by": {
+    "Whisper": 10,
+    "5-best": 22,
+    "lookup_terms": 0,
+    "search_docs": 0,
+    "redecode": 0
+   },
+   "deletes_only_supported_only_by": {
+    "Whisper": 4,
+    "5-best": 16,
+    "lookup_terms": 0,
+    "search_docs": 0,
+    "redecode": 0
+   },
+   "replacement_at_position": {
+    "Whisper": 79,
+    "5-best": 172
+   },
+   "doubles_a_word": 53,
+   "doubles_a_word_by_origin": {
+    "deletes only": 1,
+    "no new word": 0,
+    "reuses h0 words": 51,
+    "new words in Whisper": 0,
+    "new words in 5-best": 0,
+    "new words in lookup_terms": 0,
+    "new words in search_docs": 0,
+    "new words in redecode": 0,
+    "new words in several": 1,
+    "new words in combined": 0,
+    "new words in none": 0
+   },
+   "on_marked_words": 319
+  },
+  "helpful": {
+   "edits": 450,
+   "word_errors_added": -512,
+   "entity_errors_added": -139,
+   "raises_entity_errors": 0,
+   "breaks_entity": 0,
+   "fixes_entity": 117,
+   "exact": 359,
+   "origin": {
+    "deletes only": 15,
+    "no new word": 10,
+    "reuses h0 words": 53,
+    "new words in Whisper": 65,
+    "new words in 5-best": 41,
+    "new words in lookup_terms": 22,
+    "new words in search_docs": 0,
+    "new words in redecode": 0,
+    "new words in several": 243,
+    "new words in combined": 1,
+    "new words in none": 0
+   },
+   "deletes_only_repetition": 0,
+   "deletes_only_supported_by": {
+    "Whisper": 14,
+    "5-best": 14,
+    "lookup_terms": 0,
+    "search_docs": 0,
+    "redecode": 0
+   },
+   "deletes_only_supported_only_by": {
+    "Whisper": 1,
+    "5-best": 1,
+    "lookup_terms": 0,
+    "search_docs": 0,
+    "redecode": 0
+   },
+   "replacement_at_position": {
+    "Whisper": 290,
+    "5-best": 233
+   },
+   "doubles_a_word": 4,
+   "doubles_a_word_by_origin": {
+    "deletes only": 0,
+    "no new word": 0,
+    "reuses h0 words": 2,
+    "new words in Whisper": 0,
+    "new words in 5-best": 0,
+    "new words in lookup_terms": 0,
+    "new words in search_docs": 0,
+    "new words in redecode": 0,
+    "new words in several": 2,
+    "new words in combined": 0,
+    "new words in none": 0
+   },
+   "on_marked_words": 431
+  },
+  "neutral": {
+   "edits": 305,
+   "word_errors_added": 0,
+   "entity_errors_added": 0,
+   "raises_entity_errors": 0,
+   "breaks_entity": 0,
+   "fixes_entity": 0,
+   "exact": 0,
+   "origin": {
+    "deletes only": 6,
+    "no new word": 37,
+    "reuses h0 words": 35,
+    "new words in Whisper": 60,
+    "new words in 5-best": 66,
+    "new words in lookup_terms": 27,
+    "new words in search_docs": 0,
+    "new words in redecode": 0,
+    "new words in several": 74,
+    "new words in combined": 0,
+    "new words in none": 0
+   },
+   "deletes_only_repetition": 0,
+   "deletes_only_supported_by": {
+    "Whisper": 4,
+    "5-best": 4,
+    "lookup_terms": 0,
+    "search_docs": 0,
+    "redecode": 0
+   },
+   "deletes_only_supported_only_by": {
+    "Whisper": 2,
+    "5-best": 2,
+    "lookup_terms": 0,
+    "search_docs": 0,
+    "redecode": 0
+   },
+   "replacement_at_position": {
+    "Whisper": 120,
+    "5-best": 138
+   },
+   "doubles_a_word": 15,
+   "doubles_a_word_by_origin": {
+    "deletes only": 0,
+    "no new word": 0,
+    "reuses h0 words": 12,
+    "new words in Whisper": 1,
+    "new words in 5-best": 0,
+    "new words in lookup_terms": 0,
+    "new words in search_docs": 0,
+    "new words in redecode": 0,
+    "new words in several": 2,
+    "new words in combined": 0,
+    "new words in none": 0
+   },
+   "on_marked_words": 289
+  }
+ },
+ "rejected": {
+  "evidence rule only": {
+   "edits": 310,
+   "harmful": 187,
+   "helpful": 44,
+   "neutral": 79,
+   "helpful_exact": 15,
+   "fixes_entity": 20,
+   "new_word_in_no_evidence": 37,
+   "harmful_new_word_in_no_evidence": 19
+  },
+  "CTC check only": {
+   "edits": 287,
+   "harmful": 210,
+   "helpful": 15,
+   "neutral": 62,
+   "helpful_exact": 7,
+   "fixes_entity": 7,
+   "new_word_in_no_evidence": 0,
+   "harmful_new_word_in_no_evidence": 0
+  },
+  "both checks": {
+   "edits": 320,
+   "harmful": 288,
+   "helpful": 8,
+   "neutral": 24,
+   "helpful_exact": 1,
+   "fixes_entity": 9,
+   "new_word_in_no_evidence": 32,
+   "harmful_new_word_in_no_evidence": 25
+  }
+ },
+ "missed_entities": {
+  "n": 652,
+  "cause": {
+   "fix kept, undone by another kept edit": 0,
+   "fixing edit rejected": 38,
+   "offered, no fixing edit": 258,
+   "not offered": 356
+  },
+  "cause_share": {
+   "fix kept, undone by another kept edit": 0.0,
+   "fixing edit rejected": 0.0583,
+   "offered, no fixing edit": 0.3957,
+   "not offered": 0.546
+  },
+  "fixing_edit_rejected": {
+   "clean": 14,
+   "by_check": {
+    "evidence rule only": 21,
+    "CTC check only": 7,
+    "both checks": 10,
+    "mixed": 0
+   },
+   "clean_by_check": {
+    "evidence rule only": 6,
+    "CTC check only": 6,
+    "both checks": 2,
+    "mixed": 0
+   }
+  },
+  "offered_any": 291,
+  "offered_by": {
+   "Whisper": 207,
+   "5-best": 40,
+   "lookup_terms": 111,
+   "search_docs": 5,
+   "redecode": 0
+  },
+  "offered_only_by": {
+   "Whisper": 155,
+   "5-best": 8,
+   "lookup_terms": 64,
+   "search_docs": 4,
+   "redecode": 0
+  },
+  "offered_no_fixing_edit": {
+   "n": 258,
+   "offered_by": {
+    "Whisper": 179,
+    "5-best": 27,
+    "lookup_terms": 98,
+    "search_docs": 5,
+    "redecode": 0
+   },
+   "right_words_proposed": 31,
+   "no_proposed_edit_in_segment": 57
+  },
+  "not_offered": {
+   "n": 356,
+   "present_not_beyond_h0": 11,
+   "no_proposed_edit_in_segment": 76
+  },
+  "in_segments_without_tool_calls": 8,
+  "in_segments_without_proposed_edits": 133
+ }
+}
