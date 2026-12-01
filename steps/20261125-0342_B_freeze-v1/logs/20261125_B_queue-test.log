@@ -1,8 +1,0 @@
-[queue] 2026-11-25T03:00:37+00:00 split=dev max=2 jobs=b0:qtest_b0 b0:qtest_b0 code=8fea6e2
-started 20261125-0300_b0_dev_qtest_b0 in tmux session jobs (log: exp/20261125-0300_b0_dev_qtest_b0/run.log)
-[queue] 2026-11-25T03:00:37+00:00 started 20261125-0300_b0_dev_qtest_b0
-[queue] 2026-11-25T03:01:38+00:00 skip b0:qtest_b0, already started: exp/20261125-0300_b0_dev_qtest_b0
-[queue] 2026-11-25T03:02:08+00:00 done 20261125-0300_b0_dev_qtest_b0: [exit] 0 2026-11-25T03:00:42+00:00
-[queue] 2026-11-25T03:02:08+00:00 all jobs ended
-[queue] 2026-11-25T03:36:53+00:00 split=dev max=2 jobs=b0:qtest2_b0 code=8fea6e2-dirty
-[queue] no configs/qtest2_b0.yaml: stop

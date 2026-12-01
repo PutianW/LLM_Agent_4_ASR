@@ -1,4 +1,4 @@
-"""Unit tests for eval/metrics.py. Run: /opt/p10/venvs/audio/bin/python -I eval/test_metrics.py"""
+"""Unit tests for eval/metrics.py. Run from the repo root, in the audio environment: python -I eval/test_metrics.py"""
 import sys
 import unittest
 from pathlib import Path

@@ -2,13 +2,13 @@
 # Download Earnings-21 (audio from Hugging Face, text from Rev's GitHub repo) and ConEC, and lay them out
 # under data/earnings21/raw/ in the layout that e21_split_counts.py documents, plus the files later steps use.
 # Idempotent: a finished download is not repeated. Run from the repo root:
-#   set -o pipefail; bash data_prep/earnings21/download.sh 2>&1 | tee -a exp/worklogs/<YYYYMMDD>_A_e21-data.log
+#   bash data_prep/earnings21/download.sh
 # ConEC has no license file: never commit or share anything under data/.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 D=data/earnings21/downloads   # each source in its own folder, kept as downloaded
 R=data/earnings21/raw
-HF=${HF:-/opt/p10/venvs/audio/bin/hf}
+HF=${HF:-hf}   # the Hugging Face CLI of the audio environment
 mkdir -p "$D"
 
 if [ ! -d "$D/ConEC" ]; then

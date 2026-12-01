@@ -1,11 +1,11 @@
-# B1-F: the same prompt to gemini-3.8-flash (README, Baselines). Only this model: an error never switches models.
+# B1-F: the same prompt to gemini-3.8-flash (README, Baselines and experiments). Only this model: an error never switches models.
 system: b1f
 frontend: cache/frontend/{split}.jsonl
 gemini:
   model: gemini-3.8-flash
   thinking_budget: 0        # tuned on dev (11-24): 0 gives 89.12% entity accuracy, 4096 gives 83.28% (it abstains more);
-                            # 0 is the smallest budget and does not lower dev accuracy (README), frozen
-  usd_per_m_input: 0.75     # README, Compute (November 2026 price)
+                            # 0 is the smallest budget and does not lower dev accuracy, frozen
+  usd_per_m_input: 0.75     # November 2026 price
   usd_per_m_output: 3.75    # thinking tokens are billed as output
 theta: 0.5                  # word confidence below which a word is marked. Tuned on dev with B1-Q (11-24: entity accuracy 70.72% at 0.3 and 0.5, 69.34% at 0.7, 69.44% at 0.9)
 max_tokens: 2048

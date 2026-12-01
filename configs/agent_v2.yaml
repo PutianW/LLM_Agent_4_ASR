@@ -1,12 +1,12 @@
 # Agent v2: as v1 (E2 (b), the five core tools, the full harness, budget 8) with prompt v2 (tuned on dev).
 system: agent
-prompt: v2          # agent/prompts.py system_prompt(version="v2"): narrow spans (w_end exclusive), listen_full first, an edit replaces exactly its span
+prompt: v2          # system prompt v2: narrow spans (w_end exclusive), listen_full first, an edit replaces exactly its span
 frontend: cache/frontend/{split}.jsonl
 llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
 tools: [listen_full, listen_span, verify, lookup_terms, search_docs]
 budget: 8
 theta: 0.5          # word confidence below which a word is marked. Tuned on dev with B1-Q (11-24: entity accuracy 70.72% at 0.3 and 0.5, 69.34% at 0.7, 69.44% at 0.9)
-tau: -15.0          # CTC check: keep an edit when verify's delta >= tau. Tuned on dev (11-24, eval/rescore.py over the
+tau: -15.0          # CTC check: keep an edit when verify's delta >= tau. Tuned on dev (11-24, by rescoring the
                     # logged edits of agent v1, E2 (a) and E3 kb): entity accuracy peaks for tau -27.5 to -15 and
                     # -15 is the most conservative value on that plateau
 evidence_rule: true

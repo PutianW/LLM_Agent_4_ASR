@@ -1,6 +1,0 @@
-2026-11-24 23:31:02 INFO p10: [code] f082105
-2026-11-24 23:31:02 INFO p10: [run] 20261124-2331_b1f_dev_b1f-thinkingbudget1024-lim5 system=b1f split=dev config=configs/b1f.yaml limit=5
-2026-11-24 23:31:02 INFO p10: [resume] 0 of 5 segments already in /home/putian/LLM_Agent_4_ASR/exp/20261124-2331_b1f_dev_b1f-thinkingbudget1024-lim5/outputs.jsonl; 5 to run
-2026-11-24 23:31:08 INFO p10: [retries] gemini=0
-2026-11-24 23:31:08 INFO p10: [metrics] split=dev segments=5 outputs=5 edited=4 abstained=1 tool_calls=0 prompt_tokens=22875 completion_tokens=683 thought_tokens=0 api_usd=0.0197 latency_s_mean=4.7 retries=0 wall_s=6.6 entity_acc=0.9167 (n=12, h0 0.5) wer=0.0468 (h0 0.0702) entity_wer=0.0385 (h0 0.2692) raw_cased_entity_acc=0.8333 fixed=5 broken=0 worse_segments=0 better_segments=4
-[exit] 0 2026-11-24T23:31:08+00:00

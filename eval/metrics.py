@@ -28,8 +28,7 @@ Harm compares the final hypothesis with h0 (README, Metrics):
   entity_break_rate   core entities correct in h0 and wrong in the final hypothesis / core entities correct in h0
   entity_fix_rate     core entities wrong in h0 and correct in the final hypothesis / core entities wrong in h0
   mcnemar_p           exact McNemar test on the fixed and broken entities
-per_call holds the counts that the paired bootstrap over calls (analysis/stats.py) resamples.
-Scores are only ever computed on dev before the freeze (scripts/run.py enforces it).
+per_call holds the counts that the paired bootstrap over calls resamples.
 """
 import re
 import sys

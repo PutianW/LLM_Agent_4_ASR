@@ -1,16 +1,15 @@
-"""Tool server (README, System; CLAUDE.md, Shared services): the agent's ASR and knowledge tools over HTTP.
+"""Tool server (README, System and Setup): the agent's ASR and knowledge tools over HTTP.
 
-Start in the tmux session `services` (CLAUDE.md), from the repo root:
-  HF_HOME=/opt/p10/models/hf HF_HUB_OFFLINE=1 /opt/p10/venvs/audio/bin/python -I asr/server.py \\
-      2>&1 | tee -a /opt/p10/exp/services/tool.log
+Start from the repo root, in the audio environment:
+  python -I asr/server.py
 Check: curl -s 127.0.0.1:8100/health
 
 POST /tool/<name> with a JSON object {utt_id, ...arguments} returns {ok, result, latency_s, gpu_s, cache_hit}. A tool's
 own failure (bad arguments, a rejected transcript) is `ok: false` with result {error}; it is an outcome, not an
-outage. Spans index h0's words (the front end's `words`), half-open (CLAUDE.md, Contracts):
+outage. Spans index h0's words (the front end's `words`), half-open (README, System):
   listen_full {hints?}                  Whisper large-v3 transcript of the segment's audio [t0, t1]. Hint words (at
                                         most 10) go into Whisper's prompt; Whisper may then write them unheard, which
-                                        is why a hinted call is no evidence for its own hints (agent/harness.py).
+                                        is why a hinted call is no evidence for its own hints (the evidence rule).
   listen_span {w_start, w_end, hints?}  Whisper transcript of the audio of h0 words [w_start, w_end) with 0.75 s of
                                         context on each side, within the segment. Output that looks like a
                                         hallucination (empty, far more words than the audio can hold, a repeated
@@ -25,9 +24,9 @@ outage. Spans index h0's words (the front end's `words`), half-open (CLAUDE.md, 
 Responses are cached per (tool, utt_id, arguments) for the server's lifetime; a cached answer reports the original
 computation's latency and GPU time (and served_s), so a run's cost does not depend on which runs came before. A server
 failure is HTTP 500 (clients retry it as an outage); verify keeps the best delta over the replacement's case
-variants (as written, in h0's form, in h0's case pattern; agent.schema.case_variants). GET /health returns {ok, models,
+variants (as written, in h0's form, in h0's case pattern; case_variants below). GET /health returns {ok, models,
 uptime_s, calls, cache, code}. The log has one line per call (tool, utt_id, ok, latency, GPU time); it never holds
-transcripts, words, passages or hints (CLAUDE.md, Logs that can be committed).
+transcripts, words, passages or hints.
 The server runs the asr/ and kb/ code of the clone it started from: restart it after pulling a change to either.
 """
 import argparse
@@ -48,13 +47,54 @@ WHISPER = 'openai/whisper-large-v3'
 SPAN_CONTEXT_S = 0.75
 MAX_HINTS = 10
 MAX_HINT_CHARS = 300   # all hints together: Whisper's decoder holds 448 tokens, prompt included
-MAX_REPLACEMENT_WORDS = 40  # the contract's limit (4) is agent/schema.validate's; E4's run without the contract
-                            # CTC-checks the longer edits of a free-text answer
+MAX_REPLACEMENT_WORDS = 40  # the contract's limit (4) is checked by the agent's harness; E4's run without the
+                            # contract CTC-checks the longer edits of a free-text answer
 HALLUCINATION_PHRASES = ('thank you for watching', 'thanks for watching', 'subtitles by', 'please subscribe', '♪')
 CACHE_SIZE = 200_000
 LOGPROB_CACHE = 24
+SENTENCE_PUNCT = re.compile(r'[.,;:?!]+$')
 
 log = get_logger()
+
+
+def fit(words, s, t, replacement):
+    """The replacement in h0's form, so that case and punctuation do not count as changes (verify's CTC delta scores
+    the cased, punctuated text; the metrics ignore both): a replacement word in lower case takes the capital of the h0
+    word it replaces (the first span word when the counts differ), and the replacement takes the trailing sentence
+    punctuation of the span's last word when it has none of its own. Insertions and deletions are left as they are."""
+    rw = replacement.split()
+    if not rw or s == t:
+        return ' '.join(rw)
+    span = words[s:t]
+    out = []
+    for i, w in enumerate(rw):
+        ref = span[i] if len(rw) == len(span) else (span[0] if i == 0 else None)
+        if ref and ref[:1].isupper() and w.islower():
+            w = w[:1].upper() + w[1:]
+        out.append(w)
+    tail = SENTENCE_PUNCT.search(span[-1])
+    if tail and not SENTENCE_PUNCT.search(out[-1]):
+        out[-1] += tail.group(0)
+    return ' '.join(out)
+
+
+def case_variants(words, s, t, replacement):
+    """The spellings of a replacement that differ only in case, each with h0's trailing punctuation: as written, as
+    fit() writes it, and in the case pattern of the replaced words (each word lower-cased or capitalized like the h0 word
+    it replaces, when the counts match). verify scores them all, since case is no acoustic evidence."""
+    rw = replacement.split()
+    out = [fit(words, s, t, replacement)]
+    if rw and s < t:
+        span = words[s:t]
+        tail = SENTENCE_PUNCT.search(span[-1])
+        punct = lambda ws: ws[:-1] + [ws[-1] + tail.group(0)] if tail and not SENTENCE_PUNCT.search(ws[-1]) else ws  # noqa: E731
+        out.append(' '.join(punct(list(rw))))
+        if len(rw) == len(span):
+            pattern = [w[:1].upper() + w[1:] if h[:1].isupper() else w.lower() for w, h in zip(rw, span)]
+            out.append(' '.join(punct(pattern)))
+    else:
+        out.append(' '.join(rw))
+    return list(dict.fromkeys(out))
 
 
 class ToolError(Exception):
@@ -238,7 +278,6 @@ class Tools:
         rep = args.get('replacement', '')
         if not isinstance(rep, str) or len(rep.split()) > MAX_REPLACEMENT_WORDS:
             raise ToolError(f'replacement must be a string of at most {MAX_REPLACEMENT_WORDS} words')
-        from agent.schema import case_variants
         lp, gpu = self.m.log_probs(utt_id, self.reg.cut(seg, seg['t0'], seg['t1'], self.m.owsm.sr))
         owsm = self.m.owsm
         ids_h0 = owsm.text_to_ids(' '.join(words))

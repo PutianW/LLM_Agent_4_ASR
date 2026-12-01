@@ -1,7 +1,7 @@
 # Agent v0 (the default agent, E2 (b)): ReAct over vLLM with the five core tools through the tool server, the full
 # harness (output contract, evidence rule, CTC check) and a budget of 8 tool calls.
 system: agent
-prompt: v0          # agent/prompts.py SYSTEM_V0 (the prompt of the 11-24 dev run)
+prompt: v0          # system prompt v0 (the prompt of the 11-24 dev run)
 frontend: cache/frontend/{split}.jsonl
 llm: {url: 'http://127.0.0.1:8000/v1', model: Qwen/Qwen2.5-7B-Instruct}
 tools: [listen_full, listen_span, verify, lookup_terms, search_docs]

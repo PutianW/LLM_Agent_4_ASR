@@ -1,9 +1,9 @@
-"""Shared helpers for the resumable runners (CLAUDE.md, Long jobs and monitoring).
+"""Shared helpers for the resumable runners (the front end, the alignment of untimed words) and the tool server.
 
-A runner is started from a tmux window by scripts/tmux_run.sh, which names the run and tees its output into
-exp/<run_id>/run.log. The runner logs `[code] <git describe>` first, skips utt_ids already in its output, flushes after
-every segment, logs `[progress] k/N` every 50 segments and `[metrics] split=<split> ...` at the end. Logs hold ids,
-counts, timings and metrics only: never transcripts, references, prompts or tool results.
+A runner logs to stdout (tee it into exp/<run_id>/run.log). It logs `[code] <git describe>` first, skips utt_ids
+already in its output, flushes after every segment, logs `[progress] k/N` every 50 segments and
+`[metrics] split=<split> ...` at the end. Logs hold ids, counts, timings and metrics only: never transcripts,
+references, prompts or tool results.
 """
 import datetime as dt
 import json

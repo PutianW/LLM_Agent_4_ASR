@@ -1,7 +1,0 @@
-[e5] populations {'missed / entity still wrong': 652, 'rejected / CTC check': 287, 'correct / entity fixed': 124, 'harmful / segment worse': 265, 'rejected / evidence rule': 630, 'harmful / entity broken': 22}
-[e5] sampled {'harmful / entity broken': 15, 'harmful / segment worse': 15, 'missed / entity still wrong': 30, 'rejected / evidence rule': 10, 'rejected / CTC check': 10, 'correct / entity fixed': 20} cases 100
-  File "/home/putian/LLM_Agent_4_ASR/analysis/e5_review.py", line 111
-    f"<td>{x['ctc_ok']}</td><td>{x['kept']}</td><td>{esc(edit_text(x).split(')', 1)[-1] if False else '; '.join(filter(None, ['fixes ' + ', '.join(x['effect_alone']['fixed']) if x['effect_alone']['fixed'] else '', 'breaks ' + ', '.join(x['effect_alone']['broken']) if x['effect_alone']['broken'] else '', f\"errors {x['effect_alone']['word_errors_change']:+d}\" if x['effect_alone']['word_errors_change'] else ''])) or '-')}</td></tr>"
-                                                                                                                                                                                                                                                                                                                   ^
-SyntaxError: unexpected character after line continuation character
-[e5] wrote cases.tsv (100 rows) and review.html

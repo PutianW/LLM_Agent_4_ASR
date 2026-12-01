@@ -1,5 +1,0 @@
-[queue] 2026-11-25T03:37:07+00:00 split=dev max=2 jobs=b0:qtest2_b0 code=8fea6e2-dirty
-started 20261125-0337_b0_dev_qtest2_b0 in tmux session jobs (log: exp/20261125-0337_b0_dev_qtest2_b0/run.log)
-[queue] 2026-11-25T03:37:07+00:00 started 20261125-0337_b0_dev_qtest2_b0
-[queue] 2026-11-25T03:38:38+00:00 done 20261125-0337_b0_dev_qtest2_b0: [exit] 0 2026-11-25T03:37:12+00:00
-[queue] 2026-11-25T03:38:38+00:00 all jobs ended

@@ -1,6 +1,6 @@
 """OWSM-CTC v4 front end: greedy h0, n-best, word times and word confidences for every segment of a split.
 
-Usage (long runs from a tmux window through scripts/tmux_run.sh, which tees into exp/<run_id>/run.log):
+Usage (from the repo root, in the audio environment):
   python -I asr/frontend.py --split dev --config configs/owsm_ctc.yaml --run-id <run_id> [--limit N] [--out PATH]
 
 Writes cache/frontend/<split>.jsonl (or --out), one record per segment, in manifest order:
@@ -268,7 +268,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--split', required=True, choices=SPLITS)
     ap.add_argument('--config', default='configs/owsm_ctc.yaml')
-    ap.add_argument('--run-id', help='exp/<run_id>/ of this run (scripts/tmux_run.sh passes it)')
+    ap.add_argument('--run-id', help='exp/<run_id>/ of this run')
     ap.add_argument('--limit', type=int, default=0, help='first N segments only (tests)')
     ap.add_argument('--out', help='output path (default: <out_dir>/<split>.jsonl from the config)')
     ap.add_argument('--manifest', help='manifest to decode (default: data/earnings21/<split>.jsonl)')
